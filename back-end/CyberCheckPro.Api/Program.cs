@@ -20,6 +20,18 @@ if (string.IsNullOrWhiteSpace(connectionString))
         "ConnectionStrings:DefaultConnection nÃ£o configurada. Defina ConnectionStrings__DefaultConnection.");
 }
  
+if (Uri.TryCreate(connectionString, UriKind.Absolute, out var neonUri) &&
+    (neonUri.Scheme == "postgres" || neonUri.Scheme == "postgresql"))
+{
+    var partes = neonUri.UserInfo.Split(':', 2);
+    connectionString =
+        $"Host={neonUri.Host};Port={(neonUri.Port > 0 ? neonUri.Port : 5432)};" +
+        $"Database={neonUri.AbsolutePath.TrimStart('/')};" +
+        $"Username={Uri.UnescapeDataString(partes[0])};" +
+        $"Password={Uri.UnescapeDataString(partes[1])};" +
+        "SSL Mode=Require;Trust Server Certificate=true";
+}
+
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(connectionString, npgsql =>
         npgsql.EnableRetryOnFailure(3, TimeSpan.FromSeconds(5), null)));
@@ -168,4 +180,5 @@ app.MapGet("/health", () => Results.Ok(new
 app.Run();
  
 public partial class Program { }
+
 
