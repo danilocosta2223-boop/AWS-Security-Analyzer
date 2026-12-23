@@ -20,6 +20,10 @@ if (string.IsNullOrWhiteSpace(connectionString))
         "ConnectionStrings:DefaultConnection nÃ£o configurada. Defina ConnectionStrings__DefaultConnection.");
 }
  
+connectionString = connectionString.Trim().Trim('"');
+if (connectionString.StartsWith("DATABASE_URL=", StringComparison.OrdinalIgnoreCase))
+    connectionString = connectionString["DATABASE_URL=".Length..].Trim().Trim('"');
+
 if (Uri.TryCreate(connectionString, UriKind.Absolute, out var neonUri) &&
     (neonUri.Scheme == "postgres" || neonUri.Scheme == "postgresql"))
 {
@@ -180,5 +184,6 @@ app.MapGet("/health", () => Results.Ok(new
 app.Run();
  
 public partial class Program { }
+
 
 
