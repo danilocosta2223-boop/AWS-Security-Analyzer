@@ -1,64 +1,41 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-theme="dark">
 <head>
-  <!-- ==========================================
-       BLOCO 01: Meta Tags, Titulo, Tema e Folhas de Estilo
-       Tema claro: ../styles-light/ | Tema escuro: ../styles-dark/
-       ========================================== -->
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="CyberCheck PRO - Auditoria de seguranca de URLs e dominios com analise SSL/TLS, headers HTTP, DNS, WHOIS, Recon, tecnologias e reputacao." />
-  <title>CyberCheck PRO - Auditoria de Seguranca</title>
+  <meta name="description" content="CyberCheck PRO - Auditoria de segurança de URLs e domínios com análise SSL/TLS, headers HTTP, DNS, cookies, redirecionamentos e reputação." />
+  <title>CyberCheck PRO - Auditoria de Segurança</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
 
+  <link id="theme-normalize-css" rel="stylesheet" href="../styles-dark/normalize.css" />
+  <link id="theme-global-css" rel="stylesheet" href="../styles-dark/global.css" />
+  <link id="audit-theme-css" rel="stylesheet" href="../styles-dark/audit.css" />
+  <link id="theme-desktop-css" rel="stylesheet" href="../styles-dark/desktop.css" />
+  <link id="theme-mobile-css" rel="stylesheet" href="../styles-dark/mobile.css" />
+
   <script>
     (function () {
-      var savedTheme = "dark";
+      var theme = "dark";
       try {
-        savedTheme = localStorage.getItem("cybershield_theme") || "dark";
-      } catch (e) {
-        savedTheme = "dark";
-      }
-      var isLight = savedTheme === "light";
-      var prefix = isLight ? "../styles-light/" : "../styles-dark/";
-      document.documentElement.setAttribute("data-theme", isLight ? "light" : "dark");
-      document.write('<link id="theme-normalize-css" rel="stylesheet" href="' + prefix + 'normalize.css" />');
-      document.write('<link id="theme-global-css" rel="stylesheet" href="' + prefix + 'global.css" />');
-      document.write('<link id="audit-theme-css" rel="stylesheet" href="' + prefix + 'audit.css" />');
-      document.write('<link id="theme-desktop-css" rel="stylesheet" href="' + prefix + 'desktop.css" />');
-      document.write('<link id="theme-mobile-css" rel="stylesheet" href="' + prefix + 'mobile.css" />');
+        theme = localStorage.getItem("cybershield_theme") === "light" ? "light" : "dark";
+      } catch (e) {}
+      var prefix = theme === "light" ? "../styles-light/" : "../styles-dark/";
+      document.documentElement.dataset.theme = theme;
+      document.getElementById("theme-normalize-css").href = prefix + "normalize.css";
+      document.getElementById("theme-global-css").href = prefix + "global.css";
+      document.getElementById("audit-theme-css").href = prefix + "audit.css";
+      document.getElementById("theme-desktop-css").href = prefix + "desktop.css";
+      document.getElementById("theme-mobile-css").href = prefix + "mobile.css";
     })();
   </script>
-
-  <noscript>
-    <link rel="stylesheet" href="../styles-dark/normalize.css" />
-    <link rel="stylesheet" href="../styles-dark/global.css" />
-    <link id="audit-theme-css-noscript" rel="stylesheet" href="../styles-dark/audit.css" />
-    <link rel="stylesheet" href="../styles-dark/desktop.css" />
-    <link rel="stylesheet" href="../styles-dark/mobile.css" />
-  </noscript>
 </head>
 <body data-theme="dark">
-  <script>
-    (function () {
-      try {
-        var currentTheme = localStorage.getItem("cybershield_theme") === "light" ? "light" : "dark";
-        document.body.setAttribute("data-theme", currentTheme);
-        document.body.dataset.theme = currentTheme;
-      } catch (e) {
-        document.body.setAttribute("data-theme", "dark");
-        document.body.dataset.theme = "dark";
-      }
-    })();
-  </script>
+  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
 
-  <!-- ==========================================
-       BLOCO 02: Cabecalho e Navegacao Principal
-       ========================================== -->
   <header class="header">
     <div class="brand">
       <a href="../../index.html" class="brand-link">
@@ -66,69 +43,65 @@
       </a>
     </div>
 
-    <nav class="main-nav" aria-label="Navegacao principal">
-      <a href="../../index.html">Inicio</a>
+    <nav class="main-nav" aria-label="Navegação principal">
+      <a href="../../index.html">Início</a>
       <a href="../dashboard/dashboard.html">Dashboard</a>
       <a href="./audit.html" class="active" aria-current="page">Auditoria</a>
-      <a href="../history/history.html">Historico</a>
-      <a href="../reports/reports.html">Relatorios</a>
+      <a href="../history/history.html">Histórico</a>
+      <a href="../reports/reports.html">Relatórios</a>
     </nav>
 
     <div class="header-actions">
-      <button id="themeToggle" type="button" class="quick-url-btn" aria-label="Alternar tema">
+      <button id="themeToggle" type="button" class="theme-toggle-btn" aria-label="Alternar entre tema claro e escuro">
         <i class="fa-solid fa-circle-half-stroke" aria-hidden="true"></i>
         <span>Tema</span>
       </button>
     </div>
   </header>
 
-  <!-- ==========================================
-       BLOCO 03: Estado da API e Formulario de Auditoria
-       ========================================== -->
-  <main class="container">
+  <main id="conteudo" class="container">
     <section id="api-status" aria-label="Estado da API">
-      <p id="apiStatus">Verificando API...</p>
-      <div id="apiVersion">Aplicacao: Cyber Shield API</div>
+      <p id="apiStatus" role="status" aria-live="polite">Verificando API...</p>
+      <div id="apiVersion">Aplicação: CyberCheck PRO API</div>
       <div id="backendType">Timestamp: --</div>
     </section>
 
     <hr />
 
-    <section class="card" aria-label="Formulario de auditoria">
-      <h2>Auditoria de Seguranca de URL / Dominio</h2>
-      <p>Verifique SSL/TLS, cabecalhos HTTP, DNS, WHOIS, Recon, tecnologias e reputacao.</p>
+    <section class="card" aria-labelledby="titulo-auditoria">
+      <h2 id="titulo-auditoria">Auditoria de Segurança de URL / Domínio</h2>
+      <p>Verifique HTTPS, certificado SSL/TLS, cabeçalhos HTTP, DNS/SPF/DMARC, cookies, redirecionamentos, status HTTP e reputação.</p>
 
       <form id="auditForm" class="input-wrapper">
-        <label for="urlInput" class="sr-only">URL ou dominio para auditoria</label>
+        <label for="urlInput">Endereço para auditoria</label>
         <input
           id="urlInput"
+          name="url"
           type="text"
+          inputmode="url"
           placeholder="Ex.: https://google.com ou dominio.com.br"
           autocomplete="url"
+          aria-describedby="urlHelp"
           required
         />
         <button id="runAuditBtn" type="submit">
           <i class="fa-solid fa-magnifying-glass-shield" aria-hidden="true"></i>
           <span>Executar Auditoria</span>
         </button>
+        <small id="urlHelp">Informe uma URL HTTP/HTTPS ou domínio válido. Analise somente sistemas para os quais você possui autorização.</small>
       </form>
 
-      <div class="quick-targets" aria-label="Alvos rapidos">
-        <span>Alvos rapidos:</span>
+      <div class="quick-targets" aria-label="Alvos rápidos">
+        <span>Alvos rápidos:</span>
         <button type="button" class="quick-url-btn" data-url="https://google.com">google.com</button>
         <button type="button" class="quick-url-btn" data-url="https://github.com">github.com</button>
         <button type="button" class="quick-url-btn" data-url="https://cloudflare.com">cloudflare.com</button>
       </div>
 
       <div id="loading" class="loading-box is-hidden" role="status" aria-live="polite">
-        <i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>
-        <span>Executando analise de seguranca no servidor...</span>
-        <div id="auditProgress">
-          <div id="auditProgressBar"></div>
-        </div>
-        <div id="auditProgressBox" class="audit-progress-box">
+        <div id="auditProgressBox" class="audit-progress-box" role="progressbar" aria-label="Progresso da auditoria" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
           <div class="audit-progress-header">
-            <span id="auditProgressText">Executando analise de seguranca no servidor...</span>
+            <span id="auditProgressText">Aguardando auditoria...</span>
             <span id="auditProgressPercent">0%</span>
           </div>
           <div class="audit-progress-track">
@@ -138,64 +111,70 @@
       </div>
     </section>
 
-    <!-- ==========================================
-         BLOCO 04: Resumo em Destaque e Score
-         ========================================== -->
     <section id="summary" aria-label="Resumo da auditoria">
-      <div id="scoreLabel">Security Score</div>
+      <div id="scoreLabel">Nota de Segurança</div>
       <div id="scoreValue" class="score-circle">--</div>
-      <div id="gradeValue">Aguardando analise</div>
+      <div id="gradeValue">Aguardando análise</div>
       <div id="riskValue" class="risk-badge" data-risk="LOW">--</div>
-      <div id="analysisInfo">Tempo da analise: <strong id="analysisTime">--</strong></div>
+      <div id="analysisInfo">Tempo da análise: <strong id="analysisTime">--</strong></div>
     </section>
 
-    <!-- ==========================================
-         BLOCO 05: Cartoes de Resultados por Modulo
-         ========================================== -->
-    <section id="audit-results" aria-label="Modulos de verificacao">
+    <section id="audit-results" aria-label="Módulos de verificação">
       <article class="module-card">
-        <h3><i class="fa-solid fa-virus-shield" aria-hidden="true"></i> VirusTotal</h3>
-        <p id="virusTotalStatus">Aguardando execucao</p>
+        <h3><i class="fa-solid fa-virus-shield" aria-hidden="true"></i> Reputação / VirusTotal</h3>
+        <span id="virusTotalBadge" class="module-badge" data-status="unknown">Não verificado</span>
+        <p id="virusTotalStatus">Aguardando execução</p>
       </article>
 
       <article class="module-card">
-        <h3><i class="fa-solid fa-lock" aria-hidden="true"></i> SSL / TLS</h3>
-        <p id="sslStatus">Aguardando execucao</p>
+        <h3><i class="fa-solid fa-lock" aria-hidden="true"></i> HTTPS / SSL / TLS</h3>
+        <span id="sslBadge" class="module-badge" data-status="unknown">Não verificado</span>
+        <p id="sslStatus">Aguardando execução</p>
       </article>
 
       <article class="module-card">
-        <h3><i class="fa-solid fa-globe" aria-hidden="true"></i> WHOIS</h3>
-        <p id="whoisStatus">Aguardando execucao</p>
+        <h3><i class="fa-solid fa-globe" aria-hidden="true"></i> Status HTTP / Tempo</h3>
+        <span class="module-badge" data-status="unknown">Informativo</span>
+        <p id="whoisStatus">Aguardando execução</p>
       </article>
 
       <article class="module-card">
-        <h3><i class="fa-solid fa-microchip" aria-hidden="true"></i> Tecnologias</h3>
-        <p id="technologyList">Aguardando execucao</p>
+        <h3><i class="fa-solid fa-microchip" aria-hidden="true"></i> Categorias verificadas</h3>
+        <span class="module-badge" data-status="unknown">Informativo</span>
+        <p id="technologyList">Aguardando execução</p>
       </article>
 
       <article class="module-card">
-        <h3><i class="fa-solid fa-radar" aria-hidden="true"></i> Recon (Robots / Sitemap / Exposure)</h3>
-        <p id="reconStatus">Aguardando execucao</p>
+        <h3><i class="fa-solid fa-radar" aria-hidden="true"></i> Redirecionamentos / Cookies</h3>
+        <span id="reconBadge" class="module-badge" data-status="unknown">Não verificado</span>
+        <p id="reconStatus">Aguardando execução</p>
       </article>
 
       <article class="module-card">
-        <h3><i class="fa-solid fa-network-wired" aria-hidden="true"></i> DNS</h3>
-        <p id="dnsStatus">Aguardando execucao</p>
+        <h3><i class="fa-solid fa-network-wired" aria-hidden="true"></i> DNS / SPF / DMARC</h3>
+        <span id="dnsBadge" class="module-badge" data-status="unknown">Não verificado</span>
+        <p id="dnsStatus">Aguardando execução</p>
       </article>
 
       <article class="module-card">
         <h3><i class="fa-solid fa-shield" aria-hidden="true"></i> Headers HTTP</h3>
-        <p id="headersStatus">Aguardando execucao</p>
+        <span id="headersBadge" class="module-badge" data-status="unknown">Não verificado</span>
+        <p id="headersStatus">Aguardando execução</p>
       </article>
     </section>
 
-    <!-- ==========================================
-         BLOCO 06: Botoes de Relatorio e Saida JSON
-         ========================================== -->
-    <section id="report-buttons" aria-label="Exportacao de relatorio">
-      <button id="exportPdfBtn" type="button">
+    <section id="report-buttons" aria-label="Exportação de relatório">
+      <button id="exportPdfBtn" type="button" disabled>
         <i class="fa-solid fa-file-pdf" aria-hidden="true"></i>
         <span>Gerar PDF</span>
+      </button>
+      <button id="copyJsonBtn" type="button">
+        <i class="fa-solid fa-copy" aria-hidden="true"></i>
+        <span>Copiar JSON</span>
+      </button>
+      <button id="downloadJsonBtn" type="button">
+        <i class="fa-solid fa-download" aria-hidden="true"></i>
+        <span>Baixar JSON</span>
       </button>
     </section>
 
@@ -206,20 +185,14 @@
       </div>
     </section>
 
-    <!-- ==========================================
-         BLOCO 07: Historico Local de Auditorias
-         ========================================== -->
-    <section id="history-preview" aria-label="Historico recente">
-      <h3><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Historico Recente</h3>
+    <section id="history-preview" aria-label="Histórico recente">
+      <h3><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Histórico Recente</h3>
       <ul id="historyList">
         <li class="history-empty">Nenhuma auditoria registrada.</li>
       </ul>
     </section>
   </main>
 
-  <!-- ==========================================
-       BLOCO 08: Scripts e Bibliotecas PDF
-       ========================================== -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
   <script src="./audit.js"></script>

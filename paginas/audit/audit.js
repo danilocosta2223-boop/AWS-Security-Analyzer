@@ -1,24 +1,26 @@
 ﻿// ==========================================
-// BLOCO 01: Configuracao da API e Seletores
+// CyberCheck PRO - Auditoria
+// Coração do sistema: um único resultado real da API alimenta
+// cards, histórico, dashboard e PDF. Nada é inventado.
 // ==========================================
+
 const API_BASE_URL = "https://aws-security-analyzer.onrender.com";
 const STORAGE_KEY = "cybershield_audit_history_v1";
 const THEME_STORAGE_KEY = "cybershield_theme";
 const SYNC_CHANNEL_NAME = "cybercheck_audit_sync_channel";
 
 const AUDIT_ENDPOINTS = {
-  health: `${API_BASE_URL}/swagger/index.html`,
-  stream: `${API_BASE_URL}/api/v1/Analises`,
-  postFallback: [
-    `${API_BASE_URL}/api/v1/Analises`,
-    `${API_BASE_URL}/api/v1/Analises`
-  ]
+  health: `${API_BASE_URL}/health`,
+  post: `${API_BASE_URL}/api/v1/Analises`,
+  history: `${API_BASE_URL}/api/v1/Analises`,
+  pdf: (id) => `${API_BASE_URL}/api/v1/Analises/${id}/pdf`
 };
 
 const REQUEST_TIMEOUTS_MS = {
-  health: 15000,
-  postFallback: 30000,
-  sseStream: 45000
+  health: 30000,
+  post: 60000,
+  history: 30000,
+  pdf: 30000
 };
 
 const elements = {
@@ -26,7 +28,7 @@ const elements = {
   targetInput: document.getElementById("urlInput"),
   runAuditBtn: document.getElementById("runAuditBtn"),
   exportPdfBtn: document.getElementById("exportPdfBtn"),
-  quickUrlButtons: document.querySelectorAll(".quick-url-btn"),
+  quickUrlButtons: document.querySelectorAll(".quick-targets .quick-url-btn"),
   themeToggleBtn: document.getElementById("themeToggle"),
   auditThemeLink: document.getElementById("audit-theme-css"),
   healthStatus: document.getElementById("apiStatus"),
@@ -49,16 +51,19 @@ const elements = {
 };
 
 let currentAuditEntry = null;
+let auditoriaEmExecucao = false;
+const syncChannel = "BroadcastChannel" in window
+  ? new BroadcastChannel(SYNC_CHANNEL_NAME)
+  : null;
 
 // ==========================================
-// BLOCO 02: Utilitarios, Progresso e Tema
+// Utilitários, progresso e tema
 // ==========================================
+
 function pickValue(obj, keys, fallback = undefined) {
   if (!obj || typeof obj !== "object") return fallback;
   for (const key of keys) {
-    if (obj[key] !== undefined && obj[key] !== null) {
-      return obj[key];
-    }
+    if (obj[key] !== undefined && obj[key] !== null) return obj[key];
   }
   return fallback;
 }
@@ -82,20 +87,33 @@ function escapeHtml(value) {
     .replaceAll("'", "&#39;");
 }
 
+function normalizarTexto(valor) {
+  return String(valor || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
 function applyAuditTheme(theme) {
   const normalized = theme === "light" ? "light" : "dark";
+  document.documentElement.dataset.theme = normalized;
   document.body.dataset.theme = normalized;
-
-  if (elements.auditThemeLink) {
-    elements.auditThemeLink.href = normalized === "light"
-      ? "../styles-light/audit.css"
-      : "../styles-dark/audit.css";
-  }
-
+  const prefix = normalized === "light" ? "../styles-light/" : "../styles-dark/";
+  const arquivosTema = {
+    "theme-normalize-css": "normalize.css",
+    "theme-global-css": "global.css",
+    "audit-theme-css": "audit.css",
+    "theme-desktop-css": "desktop.css",
+    "theme-mobile-css": "mobile.css"
+  };
+  Object.entries(arquivosTema).forEach(([id, arquivo]) => {
+    const link = document.getElementById(id);
+    if (link) link.href = prefix + arquivo;
+  });
   try {
     localStorage.setItem(THEME_STORAGE_KEY, normalized);
   } catch (err) {
-    console.warn("[CyberCheck] Nao foi possivel salvar o tema:", err?.message || err);
+    console.warn("[CyberCheck] Tema não salvo:", err?.message || err);
   }
 }
 
@@ -104,62 +122,45 @@ function toggleAuditTheme() {
   applyAuditTheme(current === "dark" ? "light" : "dark");
 }
 
-function setAuditProgress(percent, statusText, completed = false) {
+function setAuditProgress(percent, statusText, completed = false, isError = false) {
   const box = document.getElementById("auditProgressBox") || elements.loadingBox;
-  const fill =
-    document.getElementById("auditProgressFill") ||
+  const fill = document.getElementById("auditProgressFill") ||
     box?.querySelector("[data-progress-fill], .progress-fill, .audit-progress-fill");
-  const label =
-    document.getElementById("auditProgressText") ||
+  const label = document.getElementById("auditProgressText") ||
     box?.querySelector("[data-progress-text], .progress-text, .audit-progress-text");
-  const pctEl =
-    document.getElementById("auditProgressPercent") ||
+  const pctEl = document.getElementById("auditProgressPercent") ||
     box?.querySelector("[data-progress-percent], .progress-percent, .audit-progress-percent");
-
   const isDone = Boolean(completed || percent >= 100);
   const safePct = isDone ? 100 : Math.max(0, Math.min(100, Math.round(percent)));
 
   if (box) {
     box.classList.remove("is-hidden", "hidden");
     box.style.display = "flex";
-    box.classList.toggle("is-complete", isDone);
+    box.classList.toggle("is-complete", isDone && !isError);
+    box.classList.toggle("is-error", isError);
   }
-
-  if (fill) {
-    fill.style.width = `${safePct}%`;
-  }
-
-  if (pctEl) {
-    pctEl.textContent = `${safePct}%`;
-  }
-
-  if (label && statusText) {
-    label.textContent = statusText;
-  }
+  if (fill) fill.style.width = `${safePct}%`;
+  const progressBox = document.getElementById("auditProgressBox");
+  if (progressBox) progressBox.setAttribute("aria-valuenow", String(safePct));
+  if (pctEl) pctEl.textContent = `${safePct}%`;
+  if (label && statusText) label.textContent = statusText;
 }
 
 function resetScoreBeforeAudit() {
-  if (elements.scoreValue) {
-    elements.scoreValue.textContent = "0";
-  }
-  if (elements.gradeValue) {
-    elements.gradeValue.textContent = "Aguardando analise...";
-  }
-  if (elements.riskValue) {
-    elements.riskValue.textContent = "--";
-  }
-  if (elements.analysisTime) {
-    elements.analysisTime.textContent = "--";
-  }
+  if (elements.scoreValue) elements.scoreValue.textContent = "0";
+  if (elements.gradeValue) elements.gradeValue.textContent = "Aguardando análise...";
+  if (elements.riskValue) elements.riskValue.textContent = "--";
+  if (elements.analysisTime) elements.analysisTime.textContent = "--";
 }
 
 // ==========================================
-// BLOCO 03: Verificacao de Saude (Health Check)
+// Saúde da API
 // ==========================================
+
 async function checkApiHealth() {
   if (!elements.healthStatus) return false;
-
   elements.healthStatus.textContent = "Verificando API...";
+
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUTS_MS.health);
 
@@ -171,22 +172,15 @@ async function checkApiHealth() {
     });
 
     if (response.ok) {
-      let data = null;
-      try {
-        data = await response.json();
-      } catch (_) {
-        data = null;
-      }
-
-      const applicationName = pickValue(data, ["application", "Application"], "Cyber Shield API");
-      const timestampValue = pickValue(data, ["timestamp", "Timestamp"], new Date().toISOString());
-
+      const data = await response.json().catch(() => null);
       elements.healthStatus.textContent = "API Online";
       if (elements.apiVersion) {
-        elements.apiVersion.textContent = `Aplicacao: ${applicationName}`;
+        elements.apiVersion.textContent =
+          `Aplicação: ${pickValue(data, ["application", "Application"], "CyberCheck PRO API")}`;
       }
       if (elements.backendType) {
-        elements.backendType.textContent = `Timestamp: ${timestampValue}`;
+        elements.backendType.textContent =
+          `Timestamp: ${pickValue(data, ["timestamp", "Timestamp"], new Date().toISOString())}`;
       }
       return true;
     }
@@ -201,813 +195,663 @@ async function checkApiHealth() {
 }
 
 // ==========================================
-// BLOCO 04: Requisicao SSE e Fallback ao Backend
+// Requisição real de auditoria (POST, sem SSE morto)
 // ==========================================
+
 function normalizeTargetUrl(rawTarget) {
   const trimmed = String(rawTarget || "").trim();
   if (!trimmed) return "";
-  if (/^https?:\/\//i.test(trimmed)) {
-    return trimmed;
-  }
-  return `https://${trimmed}`;
+  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
 }
 
-function applyStreamStep(payload) {
-  if (!payload || typeof payload !== "object") return;
+async function executeAuditoriaPost(normalizedUrl) {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUTS_MS.post);
 
-  const stepName = String(pickValue(payload, ["step", "Step"], "")).toUpperCase();
-  const statusText = String(pickValue(payload, ["status", "Status"], ""));
-  const deltaScore = Number(pickValue(payload, ["deltaScore", "DeltaScore"], 0));
-  const partialScore = Number(pickValue(payload, ["score", "Score", "notaRisco", "NotaRisco"], NaN));
-  const detail = String(pickValue(payload, ["detail", "Detail"], ""));
+  try {
+    const response = await fetch(AUDIT_ENDPOINTS.post, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+      },
+      body: JSON.stringify({ url: normalizedUrl }),
+      signal: controller.signal
+    });
 
-  if (Number.isFinite(partialScore) && elements.scoreValue) {
-    elements.scoreValue.textContent = `${clampScore(partialScore)}`;
-  }
+    if (!response.ok) {
+      const texto = await response.text();
+      let mensagem = `Falha na API (${response.status}).`;
+      try {
+        const erro = JSON.parse(texto);
+        mensagem = erro.erro || erro.message || erro.title || mensagem;
+      } catch (_) {
+        if (texto) mensagem = texto.slice(0, 500);
+      }
+      throw new Error(mensagem);
+    }
 
-  const deltaLabel = Number.isFinite(deltaScore) ? ` (+${deltaScore})` : "";
-  const formatted = `${statusText}${deltaLabel}${detail ? ` - ${detail}` : ""}`;
-
-  const stepTargetMap = {
-    SSL: elements.sslStatus,
-    HEADERS: elements.headersStatus,
-    DNS: elements.dnsStatus,
-    WHOIS: elements.whoisStatus,
-    RECON: elements.reconStatus,
-    VIRUSTOTAL: elements.virusTotalStatus
-  };
-
-  const targetEl = stepTargetMap[stepName];
-  if (targetEl) {
-    targetEl.textContent = formatted;
-  }
-
-  if (stepName === "SSL" || stepName === "DNS") {
-    setAuditProgress(45, "Validando SSL/TLS e registros DNS...", false);
-  } else if (stepName === "WHOIS" || stepName === "RECON") {
-    setAuditProgress(60, "Coletando informacoes de dominio e reconhecimento...", false);
-  } else if (stepName === "HEADERS" || stepName === "VIRUSTOTAL") {
-    setAuditProgress(75, "Verificando cabecalhos HTTP e reputacao...", false);
-  } else if (stepName) {
-    setAuditProgress(85, `Processando etapa ${stepName}...`, false);
+    return await response.json();
+  } catch (error) {
+    if (error.name === "AbortError") {
+      throw new Error("Tempo limite excedido ao aguardar resposta da API no Render.");
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 
-async function executeAuditoriaPostFallback(normalizedUrl) {
-  const payload = { url: normalizedUrl };
-  let lastError = null;
+async function executeAuditoria(target) {
+  return executeAuditoriaPost(normalizeTargetUrl(target));
+}
 
-  for (const endpoint of AUDIT_ENDPOINTS.postFallback) {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUTS_MS.postFallback);
+// ==========================================
+// Normalização: contrato único para tela, histórico e PDF
+// notaRisco do C# soma impactos: maior = mais risco.
+// score exibido = segurança = 100 - notaRisco.
+// ==========================================
 
-    try {
-      console.log("[CyberCheck] Enviando POST para:", endpoint);
-      const response = await fetch(endpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Accept": "application/json"
-        },
-        body: JSON.stringify(payload),
-        signal: controller.signal
+function interpretarPassou(valor) {
+  if (valor === true || valor === 1) return true;
+  if (valor === false || valor === 0) return false;
+  const texto = String(valor ?? "").trim().toLowerCase();
+  if (texto === "true" || texto === "1" || texto === "ok") return true;
+  if (texto === "false" || texto === "0" || texto === "falha") return false;
+  return null;
+}
+
+function normalizarResultados(rawData) {
+  const base = pickValue(rawData, ["resultados", "Resultados"], []);
+  const itens = Array.isArray(base) ? [...base] : [];
+  const modulos = [
+    ["ssl", "SSL/TLS"], ["dns", "DNS"], ["headers", "Cabeçalhos"],
+    ["virustotal", "Reputação"], ["whois", "WHOIS"], ["recon", "Reconhecimento"],
+    ["technologies", "Tecnologias"], ["tecnologias", "Tecnologias"]
+  ];
+  for (const [chave, categoria] of modulos) {
+    const valor = pickValue(rawData, [chave, chave[0].toUpperCase() + chave.slice(1)], null);
+    if (valor === null) continue;
+    const jaExiste = itens.some((item) =>
+      normalizarTexto(pickValue(item, ["categoria", "Categoria"], "")).includes(normalizarTexto(categoria).split("/")[0])
+    );
+    if (jaExiste) continue;
+    if (typeof valor === "object") {
+      itens.push({
+        categoria,
+        passou: pickValue(valor, ["passou", "Passou", "ok", "Ok"], null),
+        impactoNota: pickValue(valor, ["impactoNota", "ImpactoNota", "impacto"], 0),
+        detalhe: pickValue(valor, ["detalhe", "Detalhe", "status", "Status"], JSON.stringify(valor))
       });
-
-      console.log("[CyberCheck] Status HTTP recebido:", response.status);
-
-      if (response.status === 404) {
-        lastError = new Error(`Rota nao encontrada (404) em ${endpoint}`);
-        continue;
-      }
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`Falha na API (${response.status}): ${errorText || response.statusText}`);
-      }
-
-      const jsonData = await response.json();
-      console.log("[CyberCheck] Resposta JSON recebida:", jsonData);
-      return jsonData;
-    } catch (error) {
-      if (error.name === "AbortError") {
-        lastError = new Error("Tempo limite excedido ao aguardar resposta da API no Render.");
-      } else {
-        lastError = error;
-      }
-    } finally {
-      clearTimeout(timeoutId);
+    } else {
+      itens.push({ categoria, passou: null, impactoNota: 0, detalhe: String(valor) });
     }
   }
-
-  throw lastError || new Error("Falha ao comunicar com a API.");
+  const conhecidos = ["HTTPS", "Certificado SSL", "DNS", "Cabeçalhos", "Cookies", "Reputação"];
+  for (const categoria of conhecidos) {
+    const existe = itens.some((item) =>
+      normalizarTexto(pickValue(item, ["categoria", "Categoria"], ""))
+        .includes(normalizarTexto(categoria).split(" ")[0])
+    );
+    if (!existe) {
+      itens.push({
+        categoria,
+        passou: null,
+        impactoNota: 0,
+        detalhe: "Não verificado nesta auditoria."
+      });
+    }
+  }
+  return itens;
 }
 
-function executeAuditoriaStream(target, onProgressStep) {
-  const normalizedUrl = normalizeTargetUrl(target);
-  const streamUrl = `${AUDIT_ENDPOINTS.stream}?url=${encodeURIComponent(normalizedUrl)}`;
-
-  console.log("[CyberCheck] Conectando SSE com parametro url:", streamUrl);
-
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const eventSource = new EventSource(streamUrl);
-
-    const finishResolve = (value) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timeoutId);
-      eventSource.close();
-      resolve(value);
-    };
-
-    const finishReject = (err) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timeoutId);
-      eventSource.close();
-      reject(err);
-    };
-
-    const timeoutId = setTimeout(() => {
-      finishReject(new Error("Tempo limite excedido no stream SSE da auditoria."));
-    }, REQUEST_TIMEOUTS_MS.sseStream);
-
-    eventSource.addEventListener("progress", (event) => {
-      try {
-        const stepPayload = JSON.parse(event.data);
-        console.log("[CyberCheck] Evento SSE progress:", stepPayload);
-        if (typeof onProgressStep === "function") {
-          onProgressStep(stepPayload);
-        }
-      } catch (err) {
-        console.warn("[CyberCheck] Falha ao parsear evento progress:", err);
-      }
-    });
-
-    eventSource.addEventListener("completed", (event) => {
-      try {
-        const finalPayload = JSON.parse(event.data);
-        console.log("[CyberCheck] Evento SSE completed:", finalPayload);
-        finishResolve(finalPayload);
-      } catch (err) {
-        finishReject(err);
-      }
-    });
-
-    eventSource.addEventListener("error", async (event) => {
-      if (settled) return;
-      clearTimeout(timeoutId);
-      eventSource.close();
-
-      if (event?.data) {
-        try {
-          const parsedError = JSON.parse(event.data);
-          settled = true;
-          reject(new Error(parsedError?.error || "Erro reportado pelo stream SSE."));
-          return;
-        } catch (_) {
-          // Segue para fallback POST
-        }
-      }
-
-      console.warn("[CyberCheck] Stream SSE indisponivel; usando fallback POST.");
-      setAuditProgress(45, "Validando SSL/TLS e registros DNS...", false);
-      try {
-        const fallbackData = await executeAuditoriaPostFallback(normalizedUrl);
-        setAuditProgress(75, "Verificando cabecalhos HTTP e reputacao...", false);
-        settled = true;
-        resolve(fallbackData);
-      } catch (fallbackErr) {
-        settled = true;
-        reject(fallbackErr);
-      }
-    });
-  });
-}
-
-async function executeAuditoria(target, onProgressStep) {
-  return executeAuditoriaPostFallback(normalizeTargetUrl(target));
-}
-
-// ==========================================
-// BLOCO 05: Normalizacao, Historico e Sincronizacao
-// ==========================================
-function inferRiskLevel(score) {
-  if (score >= 85) return "LOW";
-  if (score >= 60) return "MEDIUM";
-  return "HIGH";
-}
-
-function inferGradeLetter(score) {
+function gradeFromScore(score) {
   if (score >= 90) return "A";
-  if (score >= 80) return "B";
-  if (score >= 65) return "C";
-  if (score >= 50) return "D";
+  if (score >= 75) return "B";
+  if (score >= 60) return "C";
+  if (score >= 40) return "D";
   return "F";
 }
 
-function normalizeAuditResult(target, rawData, elapsedMs) {
-  const score = clampScore(pickValue(rawData, ["score", "Score", "notaRisco", "NotaRisco"], 0));
+function normalizeAuditResult(target, rawData, elapsedMs = 0) {
+  const notaRisco = pickValue(rawData, ["notaRisco", "NotaRisco"], null);
+  const notaRiscoNumero = Number(notaRisco);
+  const score = notaRisco === null || !Number.isFinite(notaRiscoNumero)
+    ? clampScore(pickValue(rawData, ["score", "Score"], 0))
+    : clampScore(100 - notaRiscoNumero);
 
-  const riskRaw = pickValue(rawData, ["risk", "Risk", "nivelRisco", "NivelRisco"], "");
-  const risk = typeof riskRaw === "string" && riskRaw.trim()
-    ? riskRaw.trim().toUpperCase()
-    : inferRiskLevel(score);
-
-  const gradeRaw = pickValue(rawData, ["grade", "Grade"], "");
-  const grade = typeof gradeRaw === "string" && gradeRaw.trim()
-    ? gradeRaw.trim()
-    : inferGradeLetter(score);
-
-  const resolvedTarget = pickValue(rawData, ["target", "Target", "url", "Url"], target);
-  const resolvedTimestamp = pickValue(rawData, ["scanDate", "ScanDate", "dataCriacao", "DataCriacao"], new Date().toISOString());
+  const resultados = normalizarResultados(rawData);
 
   return {
-    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    target: resolvedTarget,
+    id: pickValue(
+      rawData,
+      ["id", "Id"],
+      `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    ),
+    target: pickValue(rawData, ["url", "Url"], normalizeTargetUrl(target)),
     score,
-    grade,
-    risk,
-    elapsedMs,
-    timestamp: resolvedTimestamp,
+    notaRisco: Number.isFinite(notaRiscoNumero) ? notaRiscoNumero : null,
+    grade: gradeFromScore(score),
+    risk: pickValue(rawData, ["nivelRisco", "NivelRisco"], "--"),
+    timestamp: pickValue(rawData, ["dataCriacao", "DataCriacao"], new Date().toISOString()),
+    elapsedMs: elapsedMs || pickValue(rawData, ["tempoRespostaMs", "TempoRespostaMs"], 0),
+    statusCodeHttp: pickValue(rawData, ["statusCodeHttp", "StatusCodeHttp"], null),
+    resultados: Array.isArray(resultados) ? resultados : [],
     details: rawData
   };
 }
 
 function getAuditHistory() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
+    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
     return Array.isArray(parsed) ? parsed : [];
   } catch (_) {
     return [];
   }
 }
 
-function notifyHistoryUpdated(updatedHistory) {
-  window.dispatchEvent(new CustomEvent("cybercheck:history-updated", { detail: updatedHistory }));
-
-  if ("BroadcastChannel" in window) {
-    const syncChannel = new BroadcastChannel(SYNC_CHANNEL_NAME);
-    syncChannel.postMessage({ type: "history-updated", entries: updatedHistory });
-    syncChannel.close();
-  }
-}
-
-function saveAuditToHistory(entry) {
-  const current = getAuditHistory();
-  const updated = [entry, ...current].slice(0, 25);
+function saveAuditHistory(history) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(history.slice(0, 25)));
   } catch (err) {
-    console.warn("[CyberCheck] Falha ao gravar historico no localStorage:", err?.message || err);
+    console.warn("[CyberCheck] Histórico local não salvo:", err?.message || err);
   }
-  notifyHistoryUpdated(updated);
-  return updated;
+  syncChannel?.postMessage({ type: "history-updated" });
+}
+
+function addToHistory(entry) {
+  const history = [entry, ...getAuditHistory().filter(
+    (item) => String(item.id) !== String(entry.id)
+  )].slice(0, 25);
+  saveAuditHistory(history);
+  return history;
 }
 
 // ==========================================
-// BLOCO 06: Renderizacao na Interface
+// Explicação técnica de cada achado
 // ==========================================
-function setLoadingState(isLoading) {
-  if (elements.runAuditBtn) {
-    elements.runAuditBtn.disabled = isLoading;
+
+function explicarAchado(item) {
+  const categoria = String(pickValue(item, ["categoria", "Categoria"], "Categoria"));
+  const detalhe = String(pickValue(item, ["detalhe", "Detalhe"], ""));
+  const passou = interpretarPassou(pickValue(item, ["passou", "Passou"], null));
+  const impacto = Number(pickValue(item, ["impactoNota", "ImpactoNota"], 0)) || 0;
+  const texto = normalizarTexto(`${categoria} ${detalhe}`);
+
+  let prioridade = passou === null ? "Não verificado" : passou ? "Informativa" : impacto >= 30 ? "Crítica" : impacto >= 20 ? "Alta" : impacto >= 10 ? "Média" : "Baixa";
+  let risco = "Configuração abaixo do esperado pode aumentar exposição do site.";
+  let correcao = "Revisar a configuração indicada e repetir a auditoria.";
+
+  if (texto.includes("https") || texto.includes("certificado")) {
+    prioridade = passou === null ? "Não verificado" : passou ? "Informativa" : impacto >= 30 ? "Crítica" : "Alta";
+    risco = "Sem HTTPS válido, dados podem ser interceptados ou alterados no caminho.";
+    correcao = "Ativar HTTPS, renovar certificado válido e redirecionar HTTP para HTTPS.";
+  } else if (texto.includes("strict-transport") || texto.includes("hsts")) {
+    risco = "Navegador pode aceitar voltar para HTTP e sofrer downgrade.";
+    correcao = "Adicionar Strict-Transport-Security com max-age adequado após HTTPS estável.";
+  } else if (texto.includes("content-security-policy") || texto.includes("csp")) {
+    risco = "Sem CSP, scripts injetados têm menos barreiras para executar.";
+    correcao = "Criar Content-Security-Policy restritiva e testar em modo report-only antes.";
+  } else if (texto.includes("x-frame")) {
+    risco = "Página pode ser embutida em outro site para clickjacking.";
+    correcao = "Adicionar X-Frame-Options ou frame-ancestors na CSP.";
+  } else if (texto.includes("x-content-type")) {
+    risco = "Navegador pode interpretar arquivo com tipo diferente do declarado.";
+    correcao = "Adicionar X-Content-Type-Options: nosniff.";
+  } else if (texto.includes("referrer")) {
+    risco = "URLs internas podem vazar para sites externos pelo cabeçalho Referer.";
+    correcao = "Definir Referrer-Policy, por exemplo strict-origin-when-cross-origin.";
+  } else if (texto.includes("spf")) {
+    risco = "Sem SPF correto, fica mais fácil falsificar e-mail do domínio.";
+    correcao = "Publicar registro SPF apenas com remetentes autorizados e política final restritiva.";
+  } else if (texto.includes("dmarc")) {
+    risco = "Sem DMARC, domínio não orienta como tratar e-mail falsificado.";
+    correcao = "Publicar DMARC começando em monitoramento e evoluir para quarantine/reject.";
+  } else if (texto.includes("dns")) {
+    risco = "Configuração DNS incompleta pode afetar confiança e entrega de e-mail.";
+    correcao = "Conferir registros DNS do domínio e corrigir o item apontado.";
+  } else if (texto.includes("cookie")) {
+    risco = "Cookie sem Secure/HttpOnly/SameSite pode ser roubado ou usado em requisição forjada.";
+    correcao = "Marcar cookies sensíveis com Secure, HttpOnly e SameSite adequado.";
+  } else if (texto.includes("reputacao") || texto.includes("virustotal")) {
+    prioridade = passou === null ? "Não verificado" : passou ? "Informativa" : impacto >= 20 ? "Alta" : "Média";
+    risco = "Reputação ruim pode indicar domínio associado a abuso ou malware.";
+    correcao = "Investigar detecções, limpar comprometimento e pedir revisão aos fornecedores.";
+  } else if (texto.includes("redirecionamento")) {
+    risco = "Redirecionamentos excessivos ou inseguros prejudicam confiança e desempenho.";
+    correcao = "Reduzir saltos e garantir destino final HTTPS confiável.";
+  } else if (texto.includes("status http")) {
+    risco = "Resposta HTTP de erro indica indisponibilidade ou configuração incorreta.";
+    correcao = "Corrigir rota/servidor para responder com sucesso na URL auditada.";
   }
-  if (elements.loadingBox) {
-    const progressBox = document.getElementById("auditProgressBox");
-    const isCompletedGreen = progressBox?.classList.contains("is-complete");
-    if (!isLoading && isCompletedGreen) {
-      elements.loadingBox.classList.remove("is-hidden");
-      return;
-    }
-    elements.loadingBox.classList.toggle("is-hidden", !isLoading);
-  }
+
+  return { categoria, detalhe, passou, impacto, prioridade, risco, correcao };
 }
 
-function setModulesState(message) {
-  const targets = [
-    elements.virusTotalStatus,
-    elements.sslStatus,
-    elements.whoisStatus,
-    elements.technologyList,
-    elements.reconStatus,
-    elements.dnsStatus,
-    elements.headersStatus
-  ];
-  for (const el of targets) {
-    if (el) el.textContent = message;
-  }
+function categoriaTexto(resultados, termos) {
+  const achados = resultados
+    .map(explicarAchado)
+    .filter((item) => termos.some((termo) => normalizarTexto(item.categoria).includes(termo)));
+
+  return achados.map((item) =>
+    `${item.passou === null ? "NÃO VERIFICADO" : item.passou ? "OK" : "FALHA"} - ${item.categoria}: ${item.detalhe} (impacto ${item.impacto})`
+  ).join(" | ");
 }
 
-function formatVirusTotalSummary(vt, entry, scanDateText) {
-  if (vt && typeof vt === "object") {
-    const stats = vt.stats && typeof vt.stats === "object" ? vt.stats : {};
-    const mal = pickValue(vt, ["malicious", "Malicious"], pickValue(stats, ["malicious"], 0));
-    const susp = pickValue(vt, ["suspicious", "Suspicious"], pickValue(stats, ["suspicious"], 0));
-    const harm = pickValue(vt, ["harmless", "Harmless"], pickValue(stats, ["harmless"], 0));
-    const st = pickValue(vt, ["status", "Status", "summary"], "ok");
-    return `Status: ${st} | Maliciosos: ${mal} | Suspeitos: ${susp} | Seguros: ${harm}`;
-  }
-  return `Risco geral: ${entry.risk} | Score: ${entry.score}/100 | Verificado em: ${scanDateText}`;
-}
-
-function formatSslSummary(ssl, sslValid) {
-  if (ssl && typeof ssl === "object") {
-    const enabled = Boolean(pickValue(ssl, ["enabled", "Enabled"], false));
-    const scheme = pickValue(ssl, ["scheme", "Scheme"], "");
-    const code = pickValue(ssl, ["statusCode", "StatusCode"], "");
-    const detail = pickValue(ssl, ["detail", "Detail"], "");
-    return `${enabled ? "HTTPS Ativo" : "Sem TLS"}${scheme ? ` (${scheme})` : ""}${code ? ` | HTTP ${code}` : ""}${detail ? ` - ${detail}` : ""}`;
-  }
-  if (typeof sslValid === "boolean") {
-    return sslValid ? "Valido / Ativo (TLS verificado)" : "Invalido / Ausente";
-  }
-  return "Sem detalhes de SSL/TLS na resposta.";
-}
-
-function formatWhoisSummary(whois, target) {
-  if (whois && typeof whois === "object") {
-    const dom = pickValue(whois, ["domain", "Domain"], target);
-    const tld = pickValue(whois, ["tld", "Tld"], "");
-    const src = pickValue(whois, ["source", "Source", "registrarHint"], "");
-    return `Dominio: ${dom}${tld ? ` | TLD: .${tld}` : ""}${src ? ` | Fonte: ${src}` : ""}`;
-  }
-  return `Alvo: ${target} | Sem registo WHOIS no payload atual`;
-}
-
-function formatTechnologiesSummary(tech) {
-  if (Array.isArray(tech) && tech.length > 0) {
-    return tech.join(" | ");
-  }
-  return "Stack nao informada na resposta atual";
-}
-
-function formatReconSummary(recon) {
-  if (recon && typeof recon === "object") {
-    const robots = Boolean(pickValue(recon, ["robotsReachable", "RobotsReachable", "robotsTxt"], false));
-    const sitemap = Boolean(pickValue(recon, ["sitemapReachable", "SitemapReachable", "sitemapXml"], false));
-    return `robots.txt: ${robots ? "Encontrado" : "Nao encontrado"} | sitemap.xml: ${sitemap ? "Encontrado" : "Nao encontrado"}`;
-  }
-  return "Recon detalhado nao incluido na resposta atual";
-}
-
-function formatDnsSummary(dns) {
-  if (dns && typeof dns === "object") {
-    const rawIps = pickValue(dns, ["addresses", "Addresses"], []);
-    const ips = Array.isArray(rawIps) ? rawIps : [];
-    const hostName = pickValue(dns, ["hostName", "HostName", "resolvedIp"], "");
-    return `IPs: ${ips.length ? ips.join(", ") : "Nenhum"}${hostName ? ` | Host: ${hostName}` : ""}`;
-  }
-  return "Registos DNS nao incluidos na resposta atual";
-}
-
-function formatHeadersSummary(headers) {
-  if (headers && typeof headers === "object") {
-    const hsts = Boolean(pickValue(headers, ["hasStrictTransportSecurity", "HasStrictTransportSecurity", "hsts"], false));
-    const csp = Boolean(pickValue(headers, ["hasContentSecurityPolicy", "HasContentSecurityPolicy", "csp"], false));
-    const xfo = Boolean(pickValue(headers, ["hasXFrameOptions", "HasXFrameOptions", "xFrameOptions"], false));
-    const srv = pickValue(headers, ["server", "Server"], "N/A");
-    return `HSTS: ${hsts ? "Sim" : "Nao"} | CSP: ${csp ? "Sim" : "Nao"} | X-Frame-Options: ${xfo ? "Sim" : "Nao"} | Server: ${srv}`;
-  }
-  return "Cabecalhos HTTP nao incluidos na resposta atual";
-}
+// ==========================================
+// Renderização dos cards e histórico
+// ==========================================
 
 function renderAuditResult(entry) {
+  if (!entry) return;
   currentAuditEntry = entry;
-  const d = entry.details || {};
-  const scanDateText = entry.timestamp ? new Date(entry.timestamp).toLocaleString("pt-BR") : "--";
 
-  if (elements.scoreValue) elements.scoreValue.textContent = `${entry.score}`;
-  if (elements.gradeValue) elements.gradeValue.textContent = `Nota ${entry.grade} - ${entry.target}`;
+  if (elements.scoreValue) elements.scoreValue.textContent = String(entry.score);
+  if (elements.gradeValue) elements.gradeValue.textContent = `Nota ${entry.grade}`;
   if (elements.riskValue) elements.riskValue.textContent = entry.risk;
-  if (elements.analysisTime) elements.analysisTime.textContent = formatElapsedSeconds(entry.elapsedMs);
-
-  const vt = pickValue(d, ["virustotal", "VirusTotal"], null);
-  if (elements.virusTotalStatus) {
-    elements.virusTotalStatus.textContent = formatVirusTotalSummary(vt, entry, scanDateText);
+  if (elements.analysisTime) {
+    elements.analysisTime.textContent = formatElapsedSeconds(entry.elapsedMs);
   }
 
-  const ssl = pickValue(d, ["ssl", "Ssl"], null);
-  const sslValid = pickValue(d, ["sslValid", "SslValid"], undefined);
-  if (elements.sslStatus) {
-    elements.sslStatus.textContent = formatSslSummary(ssl, sslValid);
+  const resultados = entry.resultados || [];
+  if (resultados.length > 0) {
+    if (elements.sslStatus) {
+      elements.sslStatus.textContent =
+        categoriaTexto(resultados, ["https", "certificado"]) || "Sem resultado SSL/TLS.";
+    }
+    if (elements.dnsStatus) {
+      elements.dnsStatus.textContent =
+        categoriaTexto(resultados, ["dns", "spf", "dmarc"]) || "Sem resultado DNS.";
+    }
+    if (elements.headersStatus) {
+      elements.headersStatus.textContent =
+        categoriaTexto(resultados, ["cabecalho", "cabe", "headers"]) ||
+        "Sem resultado de cabeçalhos.";
+    }
+    if (elements.virusTotalStatus) {
+      elements.virusTotalStatus.textContent =
+        categoriaTexto(resultados, ["reputacao", "virustotal"]) ||
+        "Reputação não configurada.";
+    }
+    if (elements.reconStatus) {
+      elements.reconStatus.textContent =
+        categoriaTexto(resultados, ["redirecionamento", "status http", "cookies"]) ||
+        "Sem resultado de redirecionamento/status/cookies.";
+    }
+    if (elements.whoisStatus) {
+      elements.whoisStatus.textContent =
+        `HTTP ${entry.statusCodeHttp ?? "--"} | Tempo de resposta: ${entry.elapsedMs || "--"} ms`;
+    }
+    if (elements.technologyList) {
+      elements.technologyList.textContent = resultados
+        .map((item) => pickValue(item, ["categoria", "Categoria"], "Categoria"))
+        .join(" | ");
+    }
   }
 
-  const whois = pickValue(d, ["whois", "Whois"], null);
-  if (elements.whoisStatus) {
-    elements.whoisStatus.textContent = formatWhoisSummary(whois, entry.target);
-  }
-
-  const tech = pickValue(d, ["technologies", "Technologies"], null);
-  if (elements.technologyList) {
-    elements.technologyList.textContent = formatTechnologiesSummary(tech);
-  }
-
-  const recon = pickValue(d, ["recon", "Recon"], null);
-  if (elements.reconStatus) {
-    elements.reconStatus.textContent = formatReconSummary(recon);
-  }
-
-  const dns = pickValue(d, ["dns", "Dns"], null);
-  if (elements.dnsStatus) {
-    elements.dnsStatus.textContent = formatDnsSummary(dns);
-  }
-
-  const headers = pickValue(d, ["headers", "Headers"], null);
-  if (elements.headersStatus) {
-    elements.headersStatus.textContent = formatHeadersSummary(headers);
-  }
-
+  const definirBadge = (id, termos) => {
+    const badge = document.getElementById(id);
+    if (!badge) return;
+    const achados = resultados.map(explicarAchado).filter((item) =>
+      termos.some((termo) => normalizarTexto(item.categoria).includes(termo))
+    );
+    if (!achados.length || achados.every((item) => item.passou === null)) {
+      badge.textContent = "Não verificado";
+      badge.dataset.status = "unknown";
+    } else if (achados.some((item) => item.passou === false)) {
+      badge.textContent = "Atenção";
+      badge.dataset.status = "warning";
+    } else {
+      badge.textContent = "Aprovado";
+      badge.dataset.status = "ok";
+    }
+  };
+  definirBadge("virusTotalBadge", ["reputacao", "virustotal"]);
+  definirBadge("sslBadge", ["https", "certificado"]);
+  definirBadge("dnsBadge", ["dns", "spf", "dmarc"]);
+  definirBadge("headersBadge", ["cabecalho", "cabe", "headers"]);
+  definirBadge("reconBadge", ["redirecionamento", "status http", "cookies"]);
+  if (elements.exportPdfBtn) elements.exportPdfBtn.disabled = false;
   if (elements.jsonResult) {
     elements.jsonResult.textContent = JSON.stringify(entry.details, null, 2);
   }
 }
 
-function renderHistory(historyItems) {
+function renderHistory(history) {
   if (!elements.historyList) return;
-
-  if (!historyItems.length) {
-    elements.historyList.innerHTML = `<li class="history-empty">Nenhuma auditoria registrada.</li>`;
+  if (!history.length) {
+    elements.historyList.innerHTML = "<li>Nenhuma auditoria ainda.</li>";
     return;
   }
 
-  elements.historyList.innerHTML = historyItems
-    .map((item) => `
-      <li class="history-item" data-id="${escapeHtml(item.id)}" role="button" tabindex="0" title="Clique para carregar esta auditoria">
-        <span>${escapeHtml(item.target)}</span> -
-        <strong>${item.score}/100</strong> (${escapeHtml(item.grade)}) -
-        <span>${new Date(item.timestamp).toLocaleString("pt-BR")}</span>
-      </li>
-    `)
-    .join("");
+  elements.historyList.innerHTML = history.map((item) => `
+    <li>
+      <button type="button" data-history-id="${escapeHtml(item.id)}">
+        ${escapeHtml(item.target)} - Nota ${escapeHtml(item.score)} - Risco ${escapeHtml(item.risk)}
+      </button>
+    </li>
+  `).join("");
 
-  elements.historyList.querySelectorAll(".history-item[data-id]").forEach((li) => {
-    const selectItem = () => {
-      const found = historyItems.find((h) => h.id === li.dataset.id);
-      if (found) renderAuditResult(found);
-    };
-    li.addEventListener("click", selectItem);
-    li.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        selectItem();
-      }
+  elements.historyList.querySelectorAll("[data-history-id]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const item = history.find((entry) => String(entry.id) === button.dataset.historyId);
+      if (item) renderAuditResult(item);
     });
   });
 }
 
+async function carregarHistoricoServidor() {
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUTS_MS.history);
+    let response;
+    try {
+      response = await fetch(`${AUDIT_ENDPOINTS.history}?limite=25`, {
+        headers: { "Accept": "application/json" },
+        signal: controller.signal
+      });
+    } finally {
+      clearTimeout(timeoutId);
+    }
+
+    if (!response.ok) return;
+    const dados = await response.json();
+    if (!Array.isArray(dados) || dados.length === 0) return;
+
+    const itensServidor = dados.map((item) => normalizeAuditResult(
+      pickValue(item, ["url", "Url"], ""),
+      item,
+      pickValue(item, ["tempoRespostaMs", "TempoRespostaMs"], 0)
+    ));
+    const idsServidor = new Set(itensServidor.map((item) => String(item.id)));
+    const itensLocais = getAuditHistory().filter(
+      (item) => !idsServidor.has(String(item.id))
+    );
+    const itens = [...itensServidor, ...itensLocais]
+      .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp))
+      .slice(0, 25);
+
+    renderHistory(itens);
+    if (!currentAuditEntry) renderAuditResult(itens[0]);
+  } catch (error) {
+    console.warn("[CyberCheck] Histórico do servidor indisponível:", error?.message || error);
+  }
+}
+
 // ==========================================
-// BLOCO 07: Eventos e Inicializacao
+// Execução da auditoria
 // ==========================================
+
 async function handleRunAudit(event) {
-  if (event) event.preventDefault();
+  event?.preventDefault();
+  if (auditoriaEmExecucao) return;
+  const target = elements.targetInput?.value?.trim();
+  if (!target) return;
+  auditoriaEmExecucao = true;
 
-  console.log("[CyberCheck] Submit do formulario acionado.");
+  resetScoreBeforeAudit();
+  if (elements.runAuditBtn) elements.runAuditBtn.disabled = true;
+  setAuditProgress(15, "Conectando à API CyberCheck PRO...", false);
 
-  const target = elements.targetInput?.value.trim() || "";
-  if (!target) {
+  const inicio = performance.now();
+  try {
+    setAuditProgress(45, "Analisando HTTPS, DNS, cabeçalhos e reputação...", false);
+    const rawData = await executeAuditoria(target);
+    const elapsedMs = Math.round(performance.now() - inicio);
+    const entry = normalizeAuditResult(target, rawData, elapsedMs);
+
+    setAuditProgress(85, "Organizando resultado e histórico...", false);
+    const updatedHistory = addToHistory(entry);
+    renderAuditResult(entry);
+    renderHistory(updatedHistory);
+    carregarHistoricoServidor();
+    setAuditProgress(100, "Auditoria concluída.", true);
+  } catch (error) {
+    setAuditProgress(0, `Falha na auditoria: ${error.message}`, false, true);
+    if (elements.jsonResult) elements.jsonResult.textContent = `Erro: ${error.message}`;
+  } finally {
+    auditoriaEmExecucao = false;
+    if (elements.runAuditBtn) elements.runAuditBtn.disabled = false;
+  }
+}
+
+// ==========================================
+// PDF: back-end validado primeiro; local detalhado como reserva
+// ==========================================
+
+function paletteForRisk(risk) {
+  const normalized = normalizarTexto(risk).toUpperCase();
+  if (normalized === "LOW" || normalized === "BAIXO") return [22, 163, 74];
+  if (normalized === "MEDIUM" || normalized === "MEDIO") return [217, 119, 6];
+  return [220, 38, 38];
+}
+
+async function generateAuditPdfReport() {
+  const entry = currentAuditEntry || getAuditHistory()[0];
+  if (!entry) {
     if (elements.jsonResult) {
-      elements.jsonResult.textContent = "Erro: informe uma URL ou dominio valido para auditar.";
+      elements.jsonResult.textContent = "Faça uma auditoria antes de gerar o PDF.";
     }
     return;
   }
 
-  resetScoreBeforeAudit();
-  setLoadingState(true);
-  setModulesState("Analisando...");
-  setAuditProgress(15, "Executando analise de seguranca no servidor...", false);
-  if (elements.gradeValue) elements.gradeValue.textContent = "Executando Auditoria...";
-  if (elements.riskValue) elements.riskValue.textContent = "RUNNING";
+  const analiseId = pickValue(entry.details || {}, ["id", "Id"], null);
+  if (analiseId) {
+    try {
+      const controllerPdf = new AbortController();
+      const timeoutPdf = setTimeout(() => controllerPdf.abort(), REQUEST_TIMEOUTS_MS.pdf);
+      let respPdf;
+      try {
+        respPdf = await fetch(AUDIT_ENDPOINTS.pdf(analiseId), {
+          headers: { "Accept": "application/pdf" },
+          signal: controllerPdf.signal
+        });
+      } finally {
+        clearTimeout(timeoutPdf);
+      }
 
-  const startedAt = performance.now();
-
-  try {
-    const rawData = await executeAuditoria(target, applyStreamStep);
-    const elapsedMs = Math.round(performance.now() - startedAt);
-    const normalized = normalizeAuditResult(target, rawData, elapsedMs);
-    const updatedHistory = saveAuditToHistory(normalized);
-
-    renderAuditResult(normalized);
-    renderHistory(updatedHistory);
-    setAuditProgress(100, "Analise concluida com sucesso.", true);
-    console.log("[CyberCheck] Auditoria concluida com sucesso em", `${elapsedMs}ms`);
-  } catch (error) {
-    console.error("[CyberCheck] Falha na auditoria:", error);
-    setModulesState("Falha na consulta");
-    setAuditProgress(0, "Falha na execucao da auditoria.", false);
-    if (elements.gradeValue) elements.gradeValue.textContent = "Erro na Auditoria";
-    if (elements.riskValue) elements.riskValue.textContent = "ERROR";
-    if (elements.jsonResult) elements.jsonResult.textContent = `Erro: ${error.message}`;
-  } finally {
-    setLoadingState(false);
+      const tipo = respPdf.headers.get("content-type") || "";
+      if (respPdf.ok && tipo.includes("application/pdf")) {
+        const blob = await respPdf.blob();
+        const cabecalho = await blob.slice(0, 5).text();
+        if (blob.size > 0 && cabecalho === "%PDF-") {
+          const urlPdf = URL.createObjectURL(blob);
+          const link = document.createElement("a");
+          link.href = urlPdf;
+          link.download = `cybercheck-${analiseId}.pdf`;
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(urlPdf), 1000);
+          return;
+        }
+      }
+    } catch (error) {
+      console.warn("[CyberCheck] PDF back-end indisponível, usando local:", error?.message || error);
+    }
   }
-}
 
-function bindTargetInputReset() {
-  if (!elements.targetInput) return;
-  elements.targetInput.addEventListener("input", () => {
-    resetScoreBeforeAudit();
-  });
-}
+  const jspdfLib = window.jspdf;
+  if (!jspdfLib?.jsPDF) {
+    if (elements.jsonResult) {
+      elements.jsonResult.textContent = "Erro: biblioteca jsPDF não carregada.";
+    }
+    return;
+  }
 
-function bindQuickTargets() {
-  if (!elements.quickUrlButtons || !elements.targetInput) return;
+  const { jsPDF } = jspdfLib;
+  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+  const achados = (entry.resultados || []).map(explicarAchado);
+  const falhas = achados.filter((item) => item.passou === false)
+    .sort((a, b) => b.impacto - a.impacto);
+  const aprovados = achados.filter((item) => item.passou === true).length;
+  const naoVerificados = achados.filter((item) => item.passou === null).length;
+  const cor = paletteForRisk(entry.risk);
+  let y = 18;
 
-  elements.quickUrlButtons.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      elements.targetInput.value = btn.dataset.url || "";
-      resetScoreBeforeAudit();
+  const novaPaginaSePrecisar = (altura = 12) => {
+    if (y + altura > 280) {
+      doc.addPage();
+      y = 18;
+    }
+  };
+  const titulo = (texto) => {
+    novaPaginaSePrecisar(24);
+    doc.setFontSize(15);
+    doc.setTextColor(15, 23, 42);
+    doc.text(texto, 14, y);
+    y += 8;
+  };
+  const paragrafo = (texto, tamanho = 10) => {
+    doc.setFontSize(tamanho);
+    doc.setTextColor(51, 65, 85);
+    const linhas = doc.splitTextToSize(String(texto), 182);
+    for (const linha of linhas) {
+      novaPaginaSePrecisar(6);
+      doc.text(linha, 14, y);
+      y += 5;
+    }
+    y += 3;
+  };
+
+  doc.setFillColor(15, 23, 42);
+  doc.rect(0, 0, 210, 42, "F");
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(22);
+  doc.text("CyberCheck PRO", 14, 18);
+  doc.setFontSize(12);
+  doc.text("Relatório técnico de auditoria de segurança", 14, 27);
+  doc.setFontSize(10);
+  doc.text(`Alvo: ${entry.target}`, 14, 35);
+  y = 52;
+
+  titulo("Resumo executivo");
+  paragrafo(
+    `Nota de segurança ${entry.score}/100 (${entry.grade}), risco ${entry.risk}. ` +
+    `${aprovados} verificações aprovadas, ${falhas.length} falhas e ${naoVerificados} não verificadas. ` +
+    `Tempo de análise ${formatElapsedSeconds(entry.elapsedMs)}. ` +
+    "Use o plano de ação abaixo para corrigir primeiro o que tem maior impacto."
+  );
+  paragrafo(`ID da auditoria: ${entry.id}`);
+  paragrafo(`Data: ${new Date(entry.timestamp).toLocaleString("pt-BR")}`);
+
+  doc.setFillColor(cor[0], cor[1], cor[2]);
+  doc.roundedRect(14, y, 182, 16, 3, 3, "F");
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(14);
+  doc.text(`Segurança ${entry.score}/100  |  Risco ${entry.risk}`, 20, y + 10);
+  y += 24;
+
+  titulo("Verificações realizadas");
+  if (typeof doc.autoTable === "function") {
+    doc.autoTable({
+      startY: y,
+      head: [["Categoria", "Resultado", "Impacto", "Evidência"]],
+      body: achados.map((item) => [
+        item.categoria,
+        item.passou === null ? "NÃO VERIFICADO" : item.passou ? "OK" : "FALHA",
+        String(item.impacto),
+        item.detalhe
+      ]),
+      styles: { fontSize: 8, cellPadding: 2 },
+      headStyles: { fillColor: [15, 23, 42] }
     });
-  });
+    y = doc.lastAutoTable.finalY + 10;
+  } else {
+    achados.forEach((item) => {
+      paragrafo(
+        `${item.passou === null ? "NÃO VERIFICADO" : item.passou ? "OK" : "FALHA"} - ${item.categoria} ` +
+        `(impacto ${item.impacto}): ${item.detalhe}`,
+        9
+      );
+    });
+  }
+
+  titulo("Plano de ação priorizado");
+  if (falhas.length === 0) {
+    paragrafo("Nenhuma falha encontrada nas verificações executadas. Continue monitorando.");
+  } else {
+    falhas.forEach((item, index) => {
+      titulo(`${index + 1}. ${item.categoria} - prioridade ${item.prioridade}`);
+      paragrafo(`Evidência: ${item.detalhe}`);
+      paragrafo(`Risco: ${item.risco}`);
+      paragrafo(`Como corrigir: ${item.correcao}`);
+      paragrafo(`Impacto na nota de risco: ${item.impacto} pontos.`);
+    });
+  }
+
+  titulo("Metodologia e referências");
+  paragrafo(
+    "Metodologia: requisição real ao alvo, verificação de HTTPS/certificado, DNS/SPF/DMARC, " +
+    "cabeçalhos, cookies, redirecionamentos, status HTTP e reputação quando configurada. " +
+    "Referências de boas práticas: OWASP Top 10, OWASP ASVS, NIST Cybersecurity Framework e CIS Controls."
+  );
+
+  titulo("Limites desta auditoria");
+  paragrafo(
+    "Este relatório mostra somente verificações realmente executadas pelo CyberCheck PRO. " +
+    "Item não verificado não deve ser tratado como seguro. Repita a auditoria após corrigir."
+  );
+
+  const totalPaginas = doc.getNumberOfPages();
+  for (let pagina = 1; pagina <= totalPaginas; pagina++) {
+    doc.setPage(pagina);
+    doc.setFontSize(8);
+    doc.setTextColor(100, 116, 139);
+    doc.text(
+      `CyberCheck PRO | Auditoria ${entry.id} | Página ${pagina}/${totalPaginas}`,
+      14,
+      292
+    );
+  }
+
+  doc.save(`cybercheck-${entry.id}.pdf`);
 }
+
+// ==========================================
+// Inicialização e eventos
+// ==========================================
 
 function initAuditModule() {
-  const savedTheme = localStorage.getItem(THEME_STORAGE_KEY) || document.body.dataset.theme || "dark";
+  const savedTheme = localStorage.getItem(THEME_STORAGE_KEY) || "dark";
   applyAuditTheme(savedTheme);
-  elements.themeToggleBtn?.addEventListener("click", toggleAuditTheme);
-  elements.exportPdfBtn?.addEventListener("click", generateAuditPdfReport);
-
-  const initialHistory = getAuditHistory();
-  renderHistory(initialHistory);
-  if (initialHistory.length > 0) {
-    renderAuditResult(initialHistory[0]);
-  }
-
-  bindTargetInputReset();
-  bindQuickTargets();
-  checkApiHealth();
 
   if (elements.auditForm) {
     elements.auditForm.addEventListener("submit", handleRunAudit);
   } else {
     elements.runAuditBtn?.addEventListener("click", handleRunAudit);
   }
-}
-
-// ==========================================
-// BLOCO 08: Geracao de Relatorio PDF Executivo
-// ==========================================
-function buildFallbackRecommendations(d) {
-  const list = [];
-  const headers = pickValue(d, ["headers", "Headers"], null);
-  const ssl = pickValue(d, ["ssl", "Ssl"], null);
-
-  if (ssl && ssl.enabled === false) {
-    list.push("CRITICO: Ativar HTTPS com certificado SSL/TLS valido.");
-  }
-  if (headers && typeof headers === "object") {
-    if (!headers.hasStrictTransportSecurity && !headers.hsts) {
-      list.push("ALTO: Configurar cabecalho Strict-Transport-Security (HSTS).");
-    }
-    if (!headers.hasContentSecurityPolicy && !headers.csp) {
-      list.push("CRITICO: Implementar Content-Security-Policy (CSP) contra XSS.");
-    }
-    if (!headers.hasXFrameOptions && !headers.xFrameOptions) {
-      list.push("MEDIO: Definir X-Frame-Options para mitigar clickjacking.");
-    }
-  }
-  if (!list.length) {
-    list.push("Manter monitoramento continuo de certificados, cabecalhos HTTP e registros DNS.");
-  }
-  return list;
-}
-
-function getRiskPalettePdf(risk) {
-  const normalized = String(risk || "").toUpperCase();
-  if (normalized === "LOW") {
-    return { bg: [220, 252, 231], border: [34, 197, 94], text: [21, 128, 61] };
-  }
-  if (normalized === "MEDIUM") {
-    return { bg: [254, 249, 195], border: [234, 179, 8], text: [133, 77, 14] };
-  }
-  return { bg: [254, 226, 226], border: [239, 68, 68], text: [153, 27, 27] };
-}
-
-function generateAuditPdfReport() {
-  const entry = currentAuditEntry || getAuditHistory()[0];
-  if (!entry) {
-    if (elements.jsonResult) {
-      elements.jsonResult.textContent = "Execute uma auditoria antes de gerar o relatorio PDF.";
-    }
-    return;
-  }
-
-  const jspdfLib = window.jspdf;
-  if (!jspdfLib || !jspdfLib.jsPDF) {
-    console.error("[CyberCheck] Biblioteca jsPDF nao carregada.");
-    return;
-  }
-
-  const { jsPDF } = jspdfLib;
-  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
-  const d = entry.details || {};
-  const scanDate = new Date(entry.timestamp).toLocaleString("pt-BR");
-  const riskStyle = getRiskPalettePdf(entry.risk);
-  const safeScore = clampScore(entry.score);
-
-  doc.setFillColor(248, 250, 252);
-  doc.rect(0, 0, 210, 297, "F");
-
-  doc.setFillColor(15, 23, 42);
-  doc.rect(0, 0, 210, 42, "F");
-  doc.setFillColor(2, 132, 199);
-  doc.rect(0, 42, 210, 2.5, "F");
-
-  doc.setTextColor(255, 255, 255);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(19);
-  doc.text("CyberCheck PRO", 14, 16);
-
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(10.5);
-  doc.setTextColor(125, 211, 252);
-  doc.text("Relatorio Executivo de Seguranca e Postura Digital", 76, 16);
-
-  doc.setFontSize(9.5);
-  doc.setTextColor(226, 232, 240);
-  const targetLines = doc.splitTextToSize(`Alvo auditado: ${entry.target}`, 182);
-  doc.text(targetLines, 14, 25);
-
-  doc.setFontSize(8.5);
-  doc.setTextColor(148, 163, 184);
-  doc.text(
-    `Data/Hora: ${scanDate}   |   Duracao: ${formatElapsedSeconds(entry.elapsedMs)}`,
-    14,
-    37
-  );
-
-  const cardY = 51;
-  const cardH = 28;
-
-  doc.setFillColor(255, 255, 255);
-  doc.setDrawColor(203, 213, 225);
-  doc.setLineWidth(0.35);
-  doc.roundedRect(14, cardY, 58, cardH, 3, 3, "FD");
-
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(8);
-  doc.setTextColor(100, 116, 139);
-  doc.text("SECURITY SCORE", 19, cardY + 7);
-
-  doc.setFontSize(16);
-  doc.setTextColor(2, 132, 199);
-  doc.text(`${safeScore}/100`, 19, cardY + 16.5);
-
-  doc.setFillColor(226, 232, 240);
-  doc.roundedRect(19, cardY + 20, 48, 3, 1.5, 1.5, "F");
-  const barW = Math.max(2, (safeScore / 100) * 48);
-  if (safeScore >= 85) doc.setFillColor(34, 197, 94);
-  else if (safeScore >= 60) doc.setFillColor(2, 132, 199);
-  else doc.setFillColor(239, 68, 68);
-  doc.roundedRect(19, cardY + 20, barW, 3, 1.5, 1.5, "F");
-
-  doc.setFillColor(255, 255, 255);
-  doc.setDrawColor(203, 213, 225);
-  doc.roundedRect(76, cardY, 58, cardH, 3, 3, "FD");
-
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(8);
-  doc.setTextColor(100, 116, 139);
-  doc.text("CLASSIFICACAO", 81, cardY + 7);
-
-  doc.setFontSize(15);
-  doc.setTextColor(15, 23, 42);
-  doc.text(`Nota ${entry.grade}`, 81, cardY + 17);
-
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(8);
-  doc.setTextColor(71, 85, 105);
-  doc.text("Avaliacao consolidada", 81, cardY + 23);
-
-  doc.setFillColor(riskStyle.bg[0], riskStyle.bg[1], riskStyle.bg[2]);
-  doc.setDrawColor(riskStyle.border[0], riskStyle.border[1], riskStyle.border[2]);
-  doc.roundedRect(138, cardY, 58, cardH, 3, 3, "FD");
-
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(8);
-  doc.setTextColor(riskStyle.text[0], riskStyle.text[1], riskStyle.text[2]);
-  doc.text("NIVEL DE RISCO", 143, cardY + 7);
-
-  doc.setFontSize(14);
-  doc.text(String(entry.risk || "N/A"), 143, cardY + 17);
-
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(8);
-  doc.text("Exposicao identificada", 143, cardY + 23);
-
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(11.5);
-  doc.setTextColor(15, 23, 42);
-  doc.text("Diagnostico por Modulo de Seguranca", 14, 89);
-
-  const sslText = elements.sslStatus?.textContent || "Nao informado";
-  const headersText = elements.headersStatus?.textContent || "Nao informado";
-  const dnsText = elements.dnsStatus?.textContent || "Nao informado";
-  const whoisText = elements.whoisStatus?.textContent || "Nao informado";
-  const reconText = elements.reconStatus?.textContent || "Nao informado";
-  const vtText = elements.virusTotalStatus?.textContent || "Nao informado";
-  const techText = elements.technologyList?.textContent || "Nao informado";
-
-  doc.autoTable({
-    startY: 93,
-    head: [["Modulo", "Resultado / Diagnostico Tecnico"]],
-    body: [
-      ["SSL / TLS", sslText],
-      ["Headers HTTP", headersText],
-      ["DNS e Resolucao", dnsText],
-      ["WHOIS / Dominio", whoisText],
-      ["Recon (Robots/Sitemap)", reconText],
-      ["VirusTotal / Reputacao", vtText],
-      ["Tecnologias Detectadas", techText]
-    ],
-    theme: "grid",
-    headStyles: {
-      fillColor: [15, 23, 42],
-      textColor: [255, 255, 255],
-      fontStyle: "bold",
-      fontSize: 9.5
-    },
-    alternateRowStyles: {
-      fillColor: [241, 245, 249]
-    },
-    styles: {
-      fontSize: 8.8,
-      cellPadding: 3.5,
-      textColor: [30, 41, 59],
-      lineColor: [203, 213, 225],
-      lineWidth: 0.25
-    },
-    columnStyles: {
-      0: { cellWidth: 48, fontStyle: "bold", textColor: [15, 23, 42] },
-      1: { cellWidth: 134 }
-    }
+  elements.exportPdfBtn?.addEventListener("click", generateAuditPdfReport);
+  elements.themeToggleBtn?.addEventListener("click", toggleAuditTheme);
+  document.getElementById("copyJsonBtn")?.addEventListener("click", async () => {
+    await navigator.clipboard?.writeText(elements.jsonResult?.textContent || "{}");
+  });
+  document.getElementById("downloadJsonBtn")?.addEventListener("click", () => {
+    const blob = new Blob([elements.jsonResult?.textContent || "{}"], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "cybercheck-auditoria.json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
 
-  let nextY = doc.lastAutoTable.finalY + 9;
-  const rawRecs = pickValue(d, ["recommendations", "Recommendations"], null);
-  const recommendations = Array.isArray(rawRecs) && rawRecs.length
-    ? rawRecs
-    : buildFallbackRecommendations(d);
-
-  if (nextY > 250) {
-    doc.addPage();
-    doc.setFillColor(248, 250, 252);
-    doc.rect(0, 0, 210, 297, "F");
-    nextY = 20;
-  }
-
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(11.5);
-  doc.setTextColor(15, 23, 42);
-  doc.text("Plano de Acao e Recomendacoes Tecnicas", 14, nextY);
-  nextY += 5;
-
-  recommendations.forEach((rec, idx) => {
-    const lines = doc.splitTextToSize(`${idx + 1}. ${rec}`, 172);
-    const boxHeight = Math.max(9, lines.length * 4.5 + 4);
-
-    if (nextY + boxHeight > 276) {
-      doc.addPage();
-      doc.setFillColor(248, 250, 252);
-      doc.rect(0, 0, 210, 297, "F");
-      nextY = 20;
-    }
-
-    doc.setFillColor(255, 255, 255);
-    doc.setDrawColor(186, 230, 253);
-    doc.setLineWidth(0.3);
-    doc.roundedRect(14, nextY, 182, boxHeight, 2, 2, "FD");
-
-    doc.setFillColor(2, 132, 199);
-    doc.rect(14, nextY, 2.2, boxHeight, "F");
-
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(8.8);
-    doc.setTextColor(30, 41, 59);
-    doc.text(lines, 19, nextY + 5.2);
-
-    nextY += boxHeight + 2.5;
+  elements.quickUrlButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+      const url = button.dataset.url || button.textContent.trim();
+      if (elements.targetInput) elements.targetInput.value = url;
+      handleRunAudit();
+    });
   });
 
-  const totalPages = doc.internal.getNumberOfPages();
-  for (let i = 1; i <= totalPages; i++) {
-    doc.setPage(i);
-    doc.setDrawColor(203, 213, 225);
-    doc.line(14, 285, 196, 285);
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(8);
-    doc.setTextColor(100, 116, 139);
-    doc.text("CyberCheck PRO Security Center", 14, 290);
-    doc.text(`Pagina ${i} de ${totalPages}`, 174, 290);
-  }
+  syncChannel?.addEventListener("message", () => {
+    renderHistory(getAuditHistory());
+  });
 
-  const safeHost = entry.target.replace(/^https?:\/\//i, "").replace(/[^a-z0-9.-]/gi, "_");
-  const stamp = new Date().toISOString().slice(0, 10);
-  doc.save(`cybercheck-relatorio-${safeHost}-${stamp}.pdf`);
+  const history = getAuditHistory();
+  renderHistory(history);
+  if (history[0]) renderAuditResult(history[0]);
+
+  checkApiHealth();
+  carregarHistoricoServidor();
 }
-
-window.generateAuditPdfReport = generateAuditPdfReport;
 
 document.addEventListener("DOMContentLoaded", initAuditModule);
-
-
