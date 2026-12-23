@@ -1009,3 +1009,4 @@ function generateAuditPdfReport() {
 window.generateAuditPdfReport = generateAuditPdfReport;
 
 document.addEventListener("DOMContentLoaded", initAuditModule);
+
