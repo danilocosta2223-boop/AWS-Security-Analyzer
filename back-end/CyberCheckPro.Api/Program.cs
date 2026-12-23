@@ -165,15 +165,9 @@ app.UseExceptionHandler(errorApp =>
     });
 });
  
-if (app.Environment.IsDevelopment())
-{
-    app.UseSwagger();
-    app.UseSwaggerUI();
-}
-else
-{
-    app.UseHsts();
-}
+app.UseSwagger();
+app.UseSwaggerUI();
+if (!app.Environment.IsDevelopment()) app.UseHsts();
  
 app.UseHttpsRedirection();
 app.UseCors("DefaultPolicy");
@@ -189,6 +183,7 @@ app.MapGet("/health", () => Results.Ok(new
 app.Run();
  
 public partial class Program { }
+
 
 
 
