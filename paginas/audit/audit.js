@@ -1,4 +1,4 @@
-// ==========================================
+﻿// ==========================================
 // BLOCO 01: Configuracao da API e Seletores
 // ==========================================
 const API_BASE_URL = "https://aws-security-analyzer.onrender.com";
@@ -7,11 +7,11 @@ const THEME_STORAGE_KEY = "cybershield_theme";
 const SYNC_CHANNEL_NAME = "cybercheck_audit_sync_channel";
 
 const AUDIT_ENDPOINTS = {
-  health: `${API_BASE_URL}/api/health`,
-  stream: `${API_BASE_URL}/api/auditoria/stream`,
+  health: `${API_BASE_URL}/swagger/index.html`,
+  stream: `${API_BASE_URL}/api/v1/Analisesoria/stream`,
   postFallback: [
-    `${API_BASE_URL}/api/audit`,
-    `${API_BASE_URL}/api/auditoria`
+    `${API_BASE_URL}/api/v1/Analises`,
+    `${API_BASE_URL}/api/v1/Analisesoria`
   ]
 };
 
@@ -218,7 +218,7 @@ function applyStreamStep(payload) {
   const stepName = String(pickValue(payload, ["step", "Step"], "")).toUpperCase();
   const statusText = String(pickValue(payload, ["status", "Status"], ""));
   const deltaScore = Number(pickValue(payload, ["deltaScore", "DeltaScore"], 0));
-  const partialScore = Number(pickValue(payload, ["score", "Score"], NaN));
+  const partialScore = Number(pickValue(payload, ["score", "Score", "notaRisco", "NotaRisco"], NaN));
   const detail = String(pickValue(payload, ["detail", "Detail"], ""));
 
   if (Number.isFinite(partialScore) && elements.scoreValue) {
@@ -386,7 +386,7 @@ function executeAuditoriaStream(target, onProgressStep) {
 }
 
 async function executeAuditoria(target, onProgressStep) {
-  return executeAuditoriaStream(target, onProgressStep);
+  return executeAuditoriaPostFallback(normalizeTargetUrl(target));
 }
 
 // ==========================================
@@ -407,9 +407,9 @@ function inferGradeLetter(score) {
 }
 
 function normalizeAuditResult(target, rawData, elapsedMs) {
-  const score = clampScore(pickValue(rawData, ["score", "Score"], 0));
+  const score = clampScore(pickValue(rawData, ["score", "Score", "notaRisco", "NotaRisco"], 0));
 
-  const riskRaw = pickValue(rawData, ["risk", "Risk"], "");
+  const riskRaw = pickValue(rawData, ["risk", "Risk", "nivelRisco", "NivelRisco"], "");
   const risk = typeof riskRaw === "string" && riskRaw.trim()
     ? riskRaw.trim().toUpperCase()
     : inferRiskLevel(score);
@@ -420,7 +420,7 @@ function normalizeAuditResult(target, rawData, elapsedMs) {
     : inferGradeLetter(score);
 
   const resolvedTarget = pickValue(rawData, ["target", "Target", "url", "Url"], target);
-  const resolvedTimestamp = pickValue(rawData, ["scanDate", "ScanDate"], new Date().toISOString());
+  const resolvedTimestamp = pickValue(rawData, ["scanDate", "ScanDate", "dataCriacao", "DataCriacao"], new Date().toISOString());
 
   return {
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
