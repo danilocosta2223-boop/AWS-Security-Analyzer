@@ -8,10 +8,10 @@ const SYNC_CHANNEL_NAME = "cybercheck_audit_sync_channel";
 
 const AUDIT_ENDPOINTS = {
   health: `${API_BASE_URL}/swagger/index.html`,
-  stream: `${API_BASE_URL}/api/v1/Analisesoria/stream`,
+  stream: `${API_BASE_URL}/api/v1/Analises`,
   postFallback: [
     `${API_BASE_URL}/api/v1/Analises`,
-    `${API_BASE_URL}/api/v1/Analisesoria`
+    `${API_BASE_URL}/api/v1/Analises`
   ]
 };
 
@@ -1009,4 +1009,5 @@ function generateAuditPdfReport() {
 window.generateAuditPdfReport = generateAuditPdfReport;
 
 document.addEventListener("DOMContentLoaded", initAuditModule);
+
 
