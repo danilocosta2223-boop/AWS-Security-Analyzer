@@ -96,6 +96,14 @@ builder.Services.AddScoped<AnaliseService>();
  
 var allowedOrigins = builder.Configuration
     .GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>();
+
+// OrigensObrigatoriasCyberCheck
+allowedOrigins = allowedOrigins
+    .Concat(new[] { "https://aws-security-analyzer.vercel.app", "http://127.0.0.1:5500", "http://localhost:5500" })
+    .Where(origem => !string.IsNullOrWhiteSpace(origem))
+    .Select(origem => origem.Trim().TrimEnd('/'))
+    .Distinct(StringComparer.OrdinalIgnoreCase)
+    .ToArray();
  
 builder.Services.AddCors(options =>
 {
@@ -183,6 +191,7 @@ app.MapGet("/health", () => Results.Ok(new
 app.Run();
  
 public partial class Program { }
+
 
 
 
