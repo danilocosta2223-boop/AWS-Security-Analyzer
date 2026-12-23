@@ -169,7 +169,7 @@ app.UseSwagger();
 app.UseSwaggerUI();
 if (!app.Environment.IsDevelopment()) app.UseHsts();
  
-app.UseHttpsRedirection();
+// Render termina HTTPS no proxy; nao redirecionar internamente.
 app.UseCors("DefaultPolicy");
 app.UseRateLimiter();
 app.MapControllers();
@@ -183,6 +183,7 @@ app.MapGet("/health", () => Results.Ok(new
 app.Run();
  
 public partial class Program { }
+
 
 
 
