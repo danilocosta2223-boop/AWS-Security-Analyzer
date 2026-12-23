@@ -125,6 +125,12 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 });
  
 var app = builder.Build();
+
+using (var escopo = app.Services.CreateScope())
+{
+    var banco = escopo.ServiceProvider.GetRequiredService<AppDbContext>();
+    await banco.Database.MigrateAsync();
+}
  
 app.UseForwardedHeaders();
  
@@ -162,3 +168,4 @@ app.MapGet("/health", () => Results.Ok(new
 app.Run();
  
 public partial class Program { }
+
