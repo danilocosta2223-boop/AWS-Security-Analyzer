@@ -1,166 +1,27 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-theme="dark">
 <head>
-  <!-- ==========================================
-       BLOCO 01: Meta Tags, Titulo e Folhas de Estilo
-       Caminho: paginas/history/history.html
-       Estilos: ../styles-dark/
-       ========================================== -->
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="CyberCheck PRO - Historico completo de auditorias de seguranca com busca por dominio, filtro por risco, KPIs e exportacao JSON.">
-  <title>CyberCheck PRO - Historico</title>
-
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-
-  <script>
-    (function () {
-      var savedTheme = "dark";
-      try {
-        savedTheme = localStorage.getItem("cybershield_theme") || "dark";
-      } catch (e) {
-        savedTheme = "dark";
-      }
-      var normalized = savedTheme === "light" ? "light" : "dark";
-      document.documentElement.setAttribute("data-theme", normalized);
-    })();
-  </script>
-
-  <link rel="stylesheet" href="../styles-dark/normalize.css">
-  <link id="history-theme-css" rel="stylesheet" href="../styles-dark/dashboard.css">
-  <link rel="stylesheet" href="../styles-dark/history.css">
-  <link rel="stylesheet" href="../styles-dark/desktop.css">
-  <link rel="stylesheet" href="../styles-dark/mobile.css">
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="CyberCheck PRO — histórico real de auditorias de segurança.">
+<title>CyberCheck PRO — Histórico</title>
+<link id="history-theme-css" rel="stylesheet" href="../styles-dark/history.css">
+<script src="./history.js" defer></script>
 </head>
-<body data-theme="dark">
-  <script>
-    (function () {
-      try {
-        var currentTheme = localStorage.getItem("cybershield_theme") === "light" ? "light" : "dark";
-        document.body.setAttribute("data-theme", currentTheme);
-        document.body.dataset.theme = currentTheme;
-      } catch (e) {
-        document.body.setAttribute("data-theme", "dark");
-        document.body.dataset.theme = "dark";
-      }
-    })();
-  </script>
-
-  <!-- ==========================================
-       BLOCO 02: Cabecalho Flutuante e Navegacao
-       ========================================== -->
-  <header class="header">
-    <div class="brand">
-      <a href="../../index.html" class="brand-link">
-        <h1><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> CyberCheck PRO</h1>
-      </a>
-    </div>
-
-    <nav class="main-nav" aria-label="Navegacao principal">
-      <a href="../../index.html">Inicio</a>
-      <a href="../dashboard/dashboard.html">Dashboard</a>
-      <a href="../audit/audit.html">Auditoria</a>
-      <a href="./history.html" class="active" aria-current="page">Historico</a>
-      <a href="../reports/reports.html">Relatorios</a>
-    </nav>
-
-    <div class="header-actions">
-      <button id="themeToggle" type="button" class="quick-url-btn" aria-label="Alternar tema">
-        <i class="fa-solid fa-circle-half-stroke" aria-hidden="true"></i>
-        <span>Tema</span>
-      </button>
-    </div>
-  </header>
-
-  <!-- ==========================================
-       BLOCO 03: Cabecalho da Pagina e Filtros de Busca
-       ========================================== -->
-  <main class="container">
-    <section class="card" aria-label="Filtros do historico de auditorias">
-      <h2>Historico Completo de Auditorias</h2>
-      <p>Pesquise por URL ou dominio, filtre por nivel de risco e abra qualquer analise anterior.</p>
-
-      <div class="input-wrapper">
-        <label for="historySearchInput" class="sr-only">Filtrar auditorias por URL ou dominio</label>
-        <input
-          type="text"
-          id="historySearchInput"
-          placeholder="Filtrar por URL ou dominio (ex: google.com)..."
-          aria-label="Filtrar auditorias por URL ou dominio"
-        >
-        <select id="historyRiskFilter" class="quick-url-btn" aria-label="Filtrar por nivel de risco">
-          <option value="ALL">Todos os Riscos</option>
-          <option value="LOW">Risco Baixo (LOW)</option>
-          <option value="MEDIUM">Risco Medio (MEDIUM)</option>
-          <option value="HIGH">Risco Alto (HIGH)</option>
-        </select>
-        <button id="clearHistoryBtn" type="button">
-          <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
-          <span>Limpar Historico</span>
-        </button>
-      </div>
-    </section>
-
-    <hr>
-
-    <!-- ==========================================
-         BLOCO 04: Resumo Rapido do Historico
-         ========================================== -->
-    <section id="summary" aria-label="Resumo do historico">
-      <div class="kpi-grid">
-        <div>
-          <h3><i class="fa-solid fa-list-check" aria-hidden="true"></i> Registos Exibidos</h3>
-          <p id="historyFilteredCount">0</p>
-        </div>
-
-        <div>
-          <h3><i class="fa-solid fa-gauge-high" aria-hidden="true"></i> Media dos Filtrados</h3>
-          <p id="historyAverageScore">--</p>
-        </div>
-
-        <div>
-          <h3><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Risco Alto</h3>
-          <p id="historyHighCount">0</p>
-        </div>
-
-        <div>
-          <h3><i class="fa-solid fa-shield-check" aria-hidden="true"></i> Risco Baixo</h3>
-          <p id="historyLowCount">0</p>
-        </div>
-      </div>
-    </section>
-
-    <!-- ==========================================
-         BLOCO 05: Lista de Auditorias Guardadas
-         ========================================== -->
-    <section id="history-preview" aria-label="Lista de auditorias">
-      <h3><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Registos de Auditoria</h3>
-      <ul id="historyList">
-        <li class="history-empty">Nenhuma auditoria registada.</li>
-      </ul>
-    </section>
-
-    <!-- ==========================================
-         BLOCO 06: Acoes de Exportacao
-         ========================================== -->
-    <section id="report-buttons" aria-label="Acoes do historico">
-      <button id="exportHistoryJsonBtn" type="button">
-        <i class="fa-solid fa-file-code" aria-hidden="true"></i>
-        <span>Exportar JSON</span>
-      </button>
-      <a href="../audit/audit.html" class="quick-url-btn">
-        <i class="fa-solid fa-magnifying-glass-shield" aria-hidden="true"></i>
-        <span>Nova Auditoria</span>
-      </a>
-    </section>
-  </main>
-
-  <!-- ==========================================
-       BLOCO 07: Scripts da Pagina
-       ========================================== -->
-  <script src="./history.js"></script>
-</body>
-</html>
+<body data-theme="dark"><main class="container history-container">
+<header class="header"><div class="brand"><a class="brand-link" href="../audit/audit.html"><h1>🛡️ CyberCheck PRO</h1></a><h2>Histórico de auditorias</h2></div>
+<nav class="main-nav" aria-label="Navegação principal"><a href="../audit/audit.html">Auditoria</a><a href="../dashboard/dashboard.html">Dashboard</a><a href="./history.html" class="active" aria-current="page">Histórico</a><a href="../reports/reports.html">Relatórios</a></nav>
+<button id="themeToggle" class="theme-toggle-btn" type="button">Tema</button></header>
+<section class="history-tools" aria-label="Buscar e filtrar auditorias">
+<label>Buscar site<input id="historySearchInput" type="search" placeholder="Ex.: google.com" autocomplete="off"></label>
+<label>Risco<select id="historyRiskFilter"><option value="ALL">Todos</option><option value="LOW">Baixo</option><option value="MEDIUM">Médio</option><option value="HIGH">Alto</option></select></label>
+<button id="exportHistoryJsonBtn" type="button">Exportar JSON</button>
+<button id="clearHistoryBtn" type="button">Limpar cópia local</button>
+</section>
+<section class="kpi-grid" aria-label="Resumo do histórico">
+<article class="kpi-card"><h3>Auditorias</h3><p id="historyFilteredCount">--</p></article>
+<article class="kpi-card"><h3>Score médio</h3><p id="historyAverageScore">--</p></article>
+<article class="kpi-card"><h3>Risco alto</h3><p id="historyHighCount">--</p></article>
+<article class="kpi-card"><h3>Risco baixo</h3><p id="historyLowCount">--</p></article>
+</section>
+<section class="history-panel" aria-labelledby="history-title"><h3 id="history-title">Auditorias salvas no servidor</h3><ul id="historyList"></ul></section>
+</main></body></html>

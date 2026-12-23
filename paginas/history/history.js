@@ -1,383 +1,54 @@
-/* ==========================================
-   BLOCO 01: Configuracoes Globais, Chaves e Seletores
-   ========================================== */
+/* CyberCheck PRO - Histórico conectado à API real (Render + Neon) */
+"use strict";
+const API_BASE_URL = "https://aws-security-analyzer.onrender.com";
 const HISTORY_STORAGE_KEY = "cybershield_audit_history_v1";
 const THEME_STORAGE_KEY = "cybershield_theme";
-const HISTORY_UPDATED_EVENT = "cybercheck:history-updated";
-const HISTORY_CHANNEL_NAME = "cybercheck_audit_sync_channel";
-const POLL_INTERVAL_MS = 1500;
+const TIMEOUT_MS = 30000;
+const state = { allEntries: [], filteredEntries: [], loading: false };
+const dom = {};
+["themeToggle","history-theme-css","historySearchInput","historyRiskFilter","clearHistoryBtn","exportHistoryJsonBtn","historyFilteredCount","historyAverageScore","historyHighCount","historyLowCount","historyList"].forEach(id=>{dom[id]=document.getElementById(id);});
 
-const THEME_STYLESHEETS = {
-  light: "../styles-light/dashboard.css",
-  dark: "../styles-dark/dashboard.css"
-};
+function clamp(n){n=Number(n);return Number.isFinite(n)?Math.max(0,Math.min(100,Math.round(n))):0;}
+function scoreOf(e){return clamp(100-Number(e&&e.notaRisco||0));}
+function gradeOf(s){return s>=90?"A":s>=80?"B":s>=65?"C":s>=50?"D":"F";}
+function riskKey(e){const r=String(e&&e.nivelRisco||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();if(r.includes("alto")||r.includes("crit"))return"HIGH";if(r.includes("medio"))return"MEDIUM";if(r.includes("baixo"))return"LOW";const s=scoreOf(e);return s>=85?"LOW":s>=60?"MEDIUM":"HIGH";}
+function riskLabel(k){return k==="HIGH"?"Alto":k==="MEDIUM"?"Médio":"Baixo";}
+function fmtDate(v){const d=new Date(v);return Number.isNaN(d.getTime())?"Data não informada":d.toLocaleString("pt-BR");}
+async function fetchTimeout(url,opts={}){const c=new AbortController();const t=setTimeout(()=>c.abort(),TIMEOUT_MS);try{return await fetch(url,{...opts,signal:c.signal});}finally{clearTimeout(t);}}
+async function fetchJson(path){const r=await fetchTimeout(API_BASE_URL+path,{headers:{Accept:"application/json"}});const text=await r.text();let data=null;try{data=text?JSON.parse(text):null;}catch(_){}if(!r.ok)throw new Error("API respondeu HTTP "+r.status+(text?": "+text.slice(0,160):""));return data;}
 
-const state = {
-  allEntries: [],
-  filteredEntries: [],
-  lastRawSnapshot: "",
-  channel: null,
-  pollTimerId: null
-};
+function applyTheme(theme){const t=theme==="light"?"light":"dark";document.documentElement.setAttribute("data-theme",t);document.body.dataset.theme=t;document.body.setAttribute("data-theme",t);const link=dom["history-theme-css"];if(link)link.href="../styles-"+t+"/dashboard.css";try{localStorage.setItem(THEME_STORAGE_KEY,t);}catch(_){}}
+function toggleTheme(){applyTheme(document.body.dataset.theme==="light"?"dark":"light");}
 
-const dom = {
-  themeToggle: document.getElementById("themeToggle"),
-  historyThemeCss: document.getElementById("history-theme-css"),
-  historySearchInput: document.getElementById("historySearchInput"),
-  historyRiskFilter: document.getElementById("historyRiskFilter"),
-  clearHistoryBtn: document.getElementById("clearHistoryBtn"),
-  exportHistoryJsonBtn: document.getElementById("exportHistoryJsonBtn"),
-  historyFilteredCount: document.getElementById("historyFilteredCount"),
-  historyAverageScore: document.getElementById("historyAverageScore"),
-  historyHighCount: document.getElementById("historyHighCount"),
-  historyLowCount: document.getElementById("historyLowCount"),
-  historyList: document.getElementById("historyList")
-};
+function getFiltered(){const term=(dom.historySearchInput?.value||"").trim().toLowerCase();const risk=(dom.historyRiskFilter?.value||"ALL").toUpperCase();return state.allEntries.filter(e=>(risk==="ALL"||riskKey(e)===risk)&&(!term||String(e.url||"").toLowerCase().includes(term)));}
+function updateKpis(list){if(dom.historyFilteredCount)dom.historyFilteredCount.textContent=String(list.length);if(dom.historyAverageScore)dom.historyAverageScore.textContent=list.length?(list.reduce((a,e)=>a+scoreOf(e),0)/list.length).toFixed(1):"--";if(dom.historyHighCount)dom.historyHighCount.textContent=String(list.filter(e=>riskKey(e)==="HIGH").length);if(dom.historyLowCount)dom.historyLowCount.textContent=String(list.filter(e=>riskKey(e)==="LOW").length);}
 
-/* ==========================================
-   BLOCO 02: Utilitarios e Gerenciamento de Tema
-   ========================================== */
-function pickField(obj, keys, fallback = undefined) {
-  if (!obj || typeof obj !== "object") return fallback;
-  for (const key of keys) {
-    if (obj[key] !== undefined && obj[key] !== null) {
-      return obj[key];
-    }
-  }
-  return fallback;
-}
+async function downloadPdf(id,btn){btn.disabled=true;try{const r=await fetchTimeout(API_BASE_URL+"/api/v1/Analises/"+encodeURIComponent(id)+"/pdf");if(!r.ok)throw new Error("HTTP "+r.status);const blob=await r.blob();if(!blob.size||(await blob.slice(0,5).text())!=="%PDF-")throw new Error("Arquivo recebido não é um PDF válido.");const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="cybercheck-relatorio.pdf";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){alert("Não foi possível baixar o PDF: "+(e.name==="AbortError"?"tempo esgotado":e.message));}finally{btn.disabled=false;}}
 
-function clampScore(value) {
-  const numeric = Number(value);
-  if (!Number.isFinite(numeric)) return 0;
-  return Math.max(0, Math.min(100, Math.round(numeric)));
-}
+function buildItem(item){const li=document.createElement("li");li.className="history-item";
+ const title=document.createElement("div");const strong=document.createElement("strong");strong.textContent=item.url+" — Score "+scoreOf(item)+"/100 ("+gradeOf(scoreOf(item))+") — Risco "+(item.nivelRisco||riskLabel(riskKey(item)));title.appendChild(strong);li.appendChild(title);
+ const meta=document.createElement("div");meta.textContent=fmtDate(item.dataCriacao)+" — HTTP "+(item.statusCodeHttp??"Não verificado")+" — "+(item.tempoRespostaMs??"--")+" ms";li.appendChild(meta);
+ const detail=document.createElement("div");detail.hidden=true;li.appendChild(detail);
+ const actions=document.createElement("div");
+ const btnDetail=document.createElement("button");btnDetail.type="button";btnDetail.textContent="Ver detalhes";
+ btnDetail.addEventListener("click",async()=>{if(!detail.hidden){detail.hidden=true;btnDetail.textContent="Ver detalhes";return;}btnDetail.disabled=true;detail.hidden=false;detail.textContent="Carregando detalhes do servidor...";try{const d=await fetchJson("/api/v1/Analises/"+encodeURIComponent(item.id));const res=Array.isArray(d.resultados)?d.resultados:[];detail.innerHTML="";if(!res.length){detail.textContent="Categorias: Não verificado nesta auditoria.";}else{const ul=document.createElement("ul");res.forEach(r=>{const x=document.createElement("li");x.textContent=r.categoria+": "+(r.passou?"Aprovado":"Atenção")+" (impacto "+(Number(r.impactoNota)||0)+") — "+(r.detalhe||"Sem detalhe informado.");ul.appendChild(x);});detail.appendChild(ul);}btnDetail.textContent="Ocultar detalhes";}catch(e){detail.textContent="Erro ao carregar detalhes: "+(e.name==="AbortError"?"tempo esgotado":e.message);}finally{btnDetail.disabled=false;}});
+ const btnPdf=document.createElement("button");btnPdf.type="button";btnPdf.textContent="Baixar PDF";btnPdf.addEventListener("click",()=>downloadPdf(item.id,btnPdf));
+ const linkReport=document.createElement("a");linkReport.href="../reports/reports.html?id="+encodeURIComponent(item.id);linkReport.textContent="Abrir em Relatórios";linkReport.className="quick-url-btn";
+ const linkAudit=document.createElement("a");linkAudit.href="../audit/audit.html?target="+encodeURIComponent(item.url);linkAudit.textContent="Auditar de novo";linkAudit.className="quick-url-btn";
+ actions.append(btnDetail,btnPdf,linkReport,linkAudit);li.appendChild(actions);return li;}
 
-function formatHistoryTimestamp(timestamp) {
-  return new Date(timestamp).toLocaleString("pt-PT");
-}
+function render(){state.filteredEntries=getFiltered();updateKpis(state.filteredEntries);const ul=dom.historyList;if(!ul)return;ul.innerHTML="";if(!state.filteredEntries.length){ul.innerHTML='<li class="history-empty">Nenhuma auditoria encontrada. Faça uma auditoria ou ajuste o filtro.</li>';return;}const frag=document.createDocumentFragment();state.filteredEntries.forEach(e=>frag.appendChild(buildItem(e)));ul.appendChild(frag);}
+function showMessage(msg){if(dom.historyList)dom.historyList.innerHTML="";const li=document.createElement("li");li.className="history-empty";li.textContent=msg;if(dom.historyList)dom.historyList.appendChild(li);}
 
-function getCurrentTheme() {
-  return document.body.dataset.theme === "light" ? "light" : "dark";
-}
+async function load(){if(state.loading)return;state.loading=true;showMessage("Carregando histórico do servidor... (se o Render estiver acordando, pode demorar)");try{await fetchJson("/health").catch(()=>null);const data=await fetchJson("/api/v1/Analises?limite=50");state.allEntries=(Array.isArray(data)?data:[]).sort((a,b)=>new Date(b.dataCriacao)-new Date(a.dataCriacao));render();}catch(e){state.allEntries=[];updateKpis([]);showMessage("Erro ao carregar histórico do servidor: "+(e.name==="AbortError"?"tempo esgotado, recarregue a página":e.message));}finally{state.loading=false;}}
 
-function applyTheme(themeName) {
-  const normalizedTheme = themeName === "light" ? "light" : "dark";
-  document.body.dataset.theme = normalizedTheme;
-  document.body.setAttribute("data-theme", normalizedTheme);
+function exportJson(){const payload=JSON.stringify(state.filteredEntries,null,2);const blob=new Blob([payload],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="cybercheck-historico-"+new Date().toISOString().slice(0,10)+".json";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+function clearLocal(){try{localStorage.removeItem(HISTORY_STORAGE_KEY);}catch(_){}alert("Cópia local limpa. O histórico do servidor (Neon) não é apagado por esta página, porque a API não tem rota de exclusão; ao recarregar, ele volta a aparecer.");load();}
 
-  if (dom.historyThemeCss) {
-    dom.historyThemeCss.setAttribute("href", THEME_STYLESHEETS[normalizedTheme]);
-  }
-
-  try {
-    localStorage.setItem(THEME_STORAGE_KEY, normalizedTheme);
-  } catch (err) {
-    console.warn("Falha ao guardar preferencia de tema:", err);
-  }
-}
-
-function toggleTheme() {
-  applyTheme(getCurrentTheme() === "dark" ? "light" : "dark");
-}
-
-/* ==========================================
-   BLOCO 03: Normalizacao e Leitura do Historico
-   ========================================== */
-function normalizeRisk(riskValue) {
-  const raw = String(riskValue || "").trim().toUpperCase();
-  if (raw === "HIGH" || raw === "ALTO" || raw === "CRITICAL") return "HIGH";
-  if (raw === "MEDIUM" || raw === "MEDIO" || raw === "MÉDIO") return "MEDIUM";
-  return "LOW";
-}
-
-function inferGrade(score) {
-  if (score >= 80) return "A";
-  if (score >= 60) return "B";
-  return "C";
-}
-
-function normalizeAuditEntry(entry) {
-  const safeScore = clampScore(pickField(entry, ["score", "Score"], NaN));
-  const rawTarget = pickField(entry, ["target", "url", "domain"], "alvo-desconhecido");
-  const rawGrade = pickField(entry, ["grade"], "");
-  const rawRisk = pickField(entry, ["risk"], "");
-  const rawTimestamp = pickField(entry, ["timestamp", "analyzedAt", "scanDate"], new Date().toISOString());
-  const rawId = pickField(entry, ["id"], `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
-
-  return {
-    id: rawId,
-    target: String(rawTarget),
-    score: safeScore,
-    grade: rawGrade || inferGrade(safeScore),
-    risk: normalizeRisk(rawRisk),
-    timestamp: rawTimestamp
-  };
-}
-
-function readRawHistorySnapshot() {
-  try {
-    return localStorage.getItem(HISTORY_STORAGE_KEY) || "";
-  } catch (err) {
-    console.warn("Erro ao ler snapshot do historico:", err);
-    return "";
-  }
-}
-
-function loadHistoryEntries() {
-  try {
-    const raw = readRawHistorySnapshot();
-    state.lastRawSnapshot = raw;
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.map(normalizeAuditEntry) : [];
-  } catch (err) {
-    console.warn("Erro ao ler historico local:", err);
-    return [];
-  }
-}
-
-function saveHistoryEntries(entries) {
-  try {
-    const serialized = JSON.stringify(entries);
-    localStorage.setItem(HISTORY_STORAGE_KEY, serialized);
-    state.lastRawSnapshot = serialized;
-    notifyHistoryChange(entries);
-  } catch (err) {
-    console.warn("Erro ao guardar historico local:", err);
-  }
-}
-
-/* ==========================================
-   BLOCO 04: Filtros, Resumo e Renderizacao
-   ========================================== */
-function getFilteredEntries() {
-  const term = (dom.historySearchInput?.value || "").trim().toLowerCase();
-  const riskFilter = (dom.historyRiskFilter?.value || "ALL").toUpperCase();
-
-  return state.allEntries.filter((item) => {
-    const matchesRisk = riskFilter === "ALL" || item.risk === riskFilter;
-    const matchesTerm = !term || item.target.toLowerCase().includes(term);
-    return matchesRisk && matchesTerm;
-  });
-}
-
-function updateSummaryKpis(entries) {
-  const total = entries.length;
-  let highCount = 0;
-  let lowCount = 0;
-  let scoreSum = 0;
-
-  for (const item of entries) {
-    scoreSum += item.score;
-    if (item.risk === "HIGH") highCount += 1;
-    else if (item.risk === "LOW") lowCount += 1;
-  }
-
-  const avg = total > 0 ? (scoreSum / total).toFixed(1) : "--";
-
-  if (dom.historyFilteredCount) dom.historyFilteredCount.textContent = String(total);
-  if (dom.historyAverageScore) dom.historyAverageScore.textContent = total > 0 ? avg : "--";
-  if (dom.historyHighCount) dom.historyHighCount.textContent = String(highCount);
-  if (dom.historyLowCount) dom.historyLowCount.textContent = String(lowCount);
-}
-
-function buildHistoryListItem(item) {
-  const li = document.createElement("li");
-  li.className = "history-item";
-  li.setAttribute("role", "button");
-  li.setAttribute("tabindex", "0");
-
-  const targetSpan = document.createElement("span");
-  targetSpan.textContent = `${item.target} - Score: `;
-
-  const scoreStrong = document.createElement("strong");
-  scoreStrong.textContent = `${item.score}/100 (${item.risk})`;
-  targetSpan.appendChild(scoreStrong);
-
-  const dateSpan = document.createElement("span");
-  dateSpan.textContent = formatHistoryTimestamp(item.timestamp);
-
-  const openTargetAudit = () => {
-    window.location.href = `../audit/audit.html?target=${encodeURIComponent(item.target)}`;
-  };
-
-  li.addEventListener("click", openTargetAudit);
-  li.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      openTargetAudit();
-    }
-  });
-
-  li.appendChild(targetSpan);
-  li.appendChild(dateSpan);
-  return li;
-}
-
-function renderHistoryList(entries) {
-  if (!dom.historyList) return;
-  dom.historyList.innerHTML = "";
-
-  if (!entries.length) {
-    const emptyItem = document.createElement("li");
-    emptyItem.className = "history-empty";
-    emptyItem.textContent = "Nenhuma auditoria registada.";
-    dom.historyList.appendChild(emptyItem);
-    return;
-  }
-
-  const fragment = document.createDocumentFragment();
-  entries.forEach((item) => {
-    fragment.appendChild(buildHistoryListItem(item));
-  });
-  dom.historyList.appendChild(fragment);
-}
-
-/* ==========================================
-   BLOCO 05: Exportacao e Limpeza do Historico
-   ========================================== */
-function exportHistoryJson() {
-  const payload = JSON.stringify(state.filteredEntries, null, 2);
-  const blob = new Blob([payload], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const stamp = new Date().toISOString().slice(0, 10);
-
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `cybercheck-historico-${stamp}.json`;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
-}
-
-function clearHistory() {
-  state.allEntries = [];
-  state.filteredEntries = [];
-  saveHistoryEntries([]);
-  updateSummaryKpis([]);
-  renderHistoryList([]);
-}
-
-/* ==========================================
-   BLOCO 06: Sincronizacao em Tempo Real com audit.js
-   ========================================== */
-function notifyHistoryChange(entries) {
-  try {
-    window.dispatchEvent(new CustomEvent(HISTORY_UPDATED_EVENT, { detail: entries }));
-  } catch (err) {
-    console.warn("Falha ao disparar evento de historico:", err);
-  }
-
-  if (state.channel) {
-    try {
-      state.channel.postMessage({ type: "history-updated", entries });
-    } catch (err) {
-      console.warn("Falha ao publicar no BroadcastChannel:", err);
-    }
-  }
-}
-
-function applyFilterAndRender() {
-  state.filteredEntries = getFilteredEntries();
-  updateSummaryKpis(state.filteredEntries);
-  renderHistoryList(state.filteredEntries);
-}
-
-function refreshHistoryView(force = false) {
-  const currentSnapshot = readRawHistorySnapshot();
-  if (!force && currentSnapshot === state.lastRawSnapshot) {
-    return;
-  }
-
-  state.allEntries = loadHistoryEntries();
-  applyFilterAndRender();
-}
-
-function setupRealtimeSync() {
-  if ("BroadcastChannel" in window) {
-    state.channel = new BroadcastChannel(HISTORY_CHANNEL_NAME);
-    state.channel.addEventListener("message", (event) => {
-      if (event?.data?.type === "history-updated") {
-        refreshHistoryView(true);
-      }
-    });
-  }
-
-  window.addEventListener(HISTORY_UPDATED_EVENT, () => {
-    refreshHistoryView(true);
-  });
-
-  window.addEventListener("focus", () => {
-    refreshHistoryView(false);
-  });
-
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) {
-      refreshHistoryView(false);
-    }
-  });
-
-  state.pollTimerId = window.setInterval(() => {
-    refreshHistoryView(false);
-  }, POLL_INTERVAL_MS);
-
-  window.addEventListener("beforeunload", () => {
-    if (state.pollTimerId !== null) {
-      clearInterval(state.pollTimerId);
-      state.pollTimerId = null;
-    }
-    if (state.channel) {
-      state.channel.close();
-      state.channel = null;
-    }
-  });
-}
-
-function bindEvents() {
-  if (dom.themeToggle) {
-    dom.themeToggle.addEventListener("click", toggleTheme);
-  }
-
-  if (dom.historySearchInput) {
-    dom.historySearchInput.addEventListener("input", applyFilterAndRender);
-  }
-
-  if (dom.historyRiskFilter) {
-    dom.historyRiskFilter.addEventListener("change", applyFilterAndRender);
-  }
-
-  if (dom.clearHistoryBtn) {
-    dom.clearHistoryBtn.addEventListener("click", clearHistory);
-  }
-
-  if (dom.exportHistoryJsonBtn) {
-    dom.exportHistoryJsonBtn.addEventListener("click", exportHistoryJson);
-  }
-
-  window.addEventListener("storage", (event) => {
-    if (event.key === HISTORY_STORAGE_KEY) {
-      refreshHistoryView(true);
-    } else if (event.key === THEME_STORAGE_KEY) {
-      applyTheme(event.newValue || "dark");
-    }
-  });
-}
-
-/* ==========================================
-   BLOCO 07: Inicializacao da Aplicacao
-   ========================================== */
-document.addEventListener("DOMContentLoaded", () => {
-  let savedTheme = "dark";
-  try {
-    savedTheme = localStorage.getItem(THEME_STORAGE_KEY) || document.body.dataset.theme || "dark";
-  } catch (err) {
-    savedTheme = "dark";
-  }
-
-  applyTheme(savedTheme);
-  bindEvents();
-  setupRealtimeSync();
-  refreshHistoryView(true);
-});
+document.addEventListener("DOMContentLoaded",()=>{let theme="dark";try{theme=localStorage.getItem(THEME_STORAGE_KEY)||"dark";}catch(_){}applyTheme(theme);
+ if(dom.themeToggle)dom.themeToggle.addEventListener("click",toggleTheme);
+ if(dom.historySearchInput)dom.historySearchInput.addEventListener("input",render);
+ if(dom.historyRiskFilter)dom.historyRiskFilter.addEventListener("change",render);
+ if(dom.clearHistoryBtn)dom.clearHistoryBtn.addEventListener("click",clearLocal);
+ if(dom.exportHistoryJsonBtn)dom.exportHistoryJsonBtn.addEventListener("click",exportJson);
+ load();});
