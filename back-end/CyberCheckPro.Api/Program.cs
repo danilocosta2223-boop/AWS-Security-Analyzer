@@ -24,6 +24,11 @@ connectionString = connectionString.Trim().Trim('"');
 if (connectionString.StartsWith("DATABASE_URL=", StringComparison.OrdinalIgnoreCase))
     connectionString = connectionString["DATABASE_URL=".Length..].Trim().Trim('"');
 
+var neonMatch = System.Text.RegularExpressions.Regex.Match(
+    connectionString, @"postgres(?:ql)?://[^\s""]+");
+if (neonMatch.Success)
+    connectionString = neonMatch.Value;
+
 if (Uri.TryCreate(connectionString, UriKind.Absolute, out var neonUri) &&
     (neonUri.Scheme == "postgres" || neonUri.Scheme == "postgresql"))
 {
@@ -184,6 +189,7 @@ app.MapGet("/health", () => Results.Ok(new
 app.Run();
  
 public partial class Program { }
+
 
 
 
