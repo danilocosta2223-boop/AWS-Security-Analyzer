@@ -1,308 +1,51 @@
 <!DOCTYPE html>
 <html lang="pt-BR" data-theme="dark">
-
-<!-- =====================================================
-     BLOCO 01: HEAD, SEO, OPENGRAPH, TEMAS E FONTES
-     ===================================================== -->
 <head>
-    <meta charset="UTF-8">
-    <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>CyberCheck PRO | Segurança Digital Inteligente</title>
-    <meta name="description" content="Análise de links, auditoria de segurança, treinamento e ferramentas de cibersegurança.">
-    <meta name="author" content="Danilo Rafael da Silva Costa">
-
-    <!-- OpenGraph -->
-    <meta property="og:title" content="CyberCheck PRO | Segurança Digital Inteligente">
-    <meta property="og:description" content="Verifique links, avalie senhas e descubra ameaças em um só lugar com ferramentas inteligentes de proteção digital.">
-    <meta property="og:type" content="website">
-    <meta property="og:image" content="imagens/dark-theme/hero-bg.webp.png">
-
-    <!-- Favicon -->
-    <link rel="icon" type="image/png" href="imagens/favicon.png">
-
-    <!-- =====================================================
-         THEME SYSTEM (Inicializado em Dark Mode)
-    ===================================================== -->
-    <link id="normalize-theme" rel="stylesheet" href="styles-dark/normalize.css">
-    <link id="theme-style" rel="stylesheet" href="styles-dark/style.css">
-    <link id="hero-theme" rel="stylesheet" href="styles-dark/hero.css">
-    <link id="cards-theme" rel="stylesheet" href="styles-dark/cards.css">
-    <link id="desktop-theme" rel="stylesheet" href="styles-dark/desktop.css">
-    <link id="mobile-theme" rel="stylesheet" href="styles-dark/mobile.css">
-
-    <!-- FONT AWESOME -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CyberCheck PRO | Segurança Digital Inteligente</title>
+<meta name="description" content="Auditoria de segurança, dashboard em tempo real, histórico e relatórios PDF premium.">
+<meta name="author" content="Danilo Rafael da Silva Costa">
+<meta property="og:title" content="CyberCheck PRO | Segurança Digital Inteligente">
+<meta property="og:description" content="Verifique links, avalie riscos e gere relatórios técnicos em um só lugar.">
+<meta property="og:type" content="website"><meta property="og:image" content="imagens/dark-theme/hero-bg.webp.png">
+<link rel="icon" type="image/png" href="imagens/favicon.png">
+<link rel="stylesheet" href="./styles-dark/style.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 </head>
-
-<body>
-
-    <!-- =====================================================
-         BLOCO 02: HEADER, NAVEGACAO E ACOES
-         ===================================================== -->
-    <header class="header">
-        <div class="logo">
-            <i class="fa-solid fa-shield-halved"></i>
-            <div>
-                <h2>
-                    CyberCheck
-                    <span>PRO</span>
-                </h2>
-                <small>
-                    Segurança Digital Inteligente
-                </small>
-            </div>
-        </div>
-
-        <nav class="menu">
-            <a href="index.html" class="active">
-                Início
-            </a>
-            <a href="paginas/dashboard/dashboard.html">
-                Dashboard
-            </a>
-            <a href="paginas/audit/audit.html">
-                Auditoria
-            </a>
-            <a href="paginas/reports/reports.html">
-                Relatórios
-            </a>
-            <a href="paginas/history/history.html">
-                Histórico
-            </a>
-            <a href="paginas/about/about.html">
-                Desenvolvedor
-            </a>
-        </nav>
-
-        <div class="header-actions">
-            <button id="themeToggle" class="theme-toggle" type="button" aria-label="Alternar tema claro ou escuro" title="Alternar tema">
-                <i id="themeIcon" class="fa-solid fa-moon"></i>
-            </button>
-
-            <a href="paginas/dashboard/dashboard.html" class="btn-login">
-                <i class="fa-solid fa-user"></i>
-                Entrar
-            </a>
-        </div>
-    </header>
-
-    <!-- =====================================================
-         BLOCO 03: HERO PRINCIPAL, CARDS DE SEGURANCA E CRIADOR
-         ===================================================== -->
-    <main>
-
-        <!-- HERO -->
-        <section class="hero">
-
-            <div class="hero-container-modern">
-
-                <div class="hero-left">
-
-                    <span class="hero-badge">
-                        🛡️ CIBERSEGURANÇA DESCOMPLICADA
-                    </span>
-
-                    <h1>
-                        Sua <span class="blue">segurança digital</span>
-                        começa aqui.
-                    </h1>
-
-                    <p>
-                        Verifique links, avalie senhas e descubra ameaças
-                        em um só lugar com ferramentas inteligentes
-                        de proteção digital.
-                    </p>
-
-                    <div class="hero-buttons">
-
-                        <a href="paginas/audit/audit.html" class="btn-primary">
-                            <i class="fa-solid fa-link"></i>
-                            Analisar um Link
-                        </a>
-
-                        <a href="paginas/dashboard/dashboard.html" class="btn-secondary">
-                            <i class="fa-solid fa-graduation-cap"></i>
-                            Iniciar Treinamento
-                        </a>
-
-                    </div>
-
-                    <div class="hero-features">
-
-                        <div class="feature-item">
-                            <i class="fa-solid fa-circle-check"></i>
-                            Gratuito
-                        </div>
-
-                        <div class="feature-item">
-                            <i class="fa-solid fa-bolt"></i>
-                            Análise Rápida
-                        </div>
-
-                        <div class="feature-item">
-                            <i class="fa-solid fa-users"></i>
-                            Sem Cadastro
-                        </div>
-
-                    </div>
-
-                </div>
-
-                <div class="hero-right">
-
-                    <div class="shield-container">
-                        <i class="fa-solid fa-shield-halved"></i>
-                    </div>
-
-                </div>
-
-            </div>
-
-            <div class="security-cards">
-
-                <div class="security-card">
-                    <i class="fa-solid fa-link"></i>
-
-                    <div>
-                        <h3>Links Seguros</h3>
-                        <p>
-                            Identifique URLs suspeitas antes de acessar.
-                        </p>
-                    </div>
-                </div>
-
-                <div class="security-card">
-                    <i class="fa-solid fa-lock"></i>
-
-                    <div>
-                        <h3>Senhas Fortes</h3>
-                        <p>
-                            Analise a qualidade das suas credenciais.
-                        </p>
-                    </div>
-                </div>
-
-                <div class="security-card">
-                    <i class="fa-solid fa-triangle-exclamation"></i>
-
-                    <div>
-                        <h3>Vazamentos</h3>
-                        <p>
-                            Descubra exposições conhecidas de dados.
-                        </p>
-                    </div>
-                </div>
-
-            </div>
-
-            <div class="creator-modern">
-
-                <div class="creator-avatar">
-                    <img
-                        src="imagens/Danilo.jpg"
-                        alt="Danilo Rafael da Silva Costa"
-                        onerror="this.style.display='none'; this.parentElement.classList.add('avatar-fallback'); this.parentElement.textContent='DC';"
-                    >
-                </div>
-
-                <div class="creator-content">
-
-                    <h3>
-                        Criado por Danilo Rafael da Silva Costa
-                    </h3>
-
-                    <p>
-                        Estudante de Defesa Cibernética na FIAP,
-                        com formação em Administração e MBA em Gestão de Projetos.
-                        Desenvolvendo conhecimentos em software, programação
-                        e arquitetura de sistemas pela BYU Pathway Worldwide.
-                    </p>
-
-                </div>
-
-                <a href="paginas/about/about.html" class="btn-creator">
-                    Conheça o Criador
-                </a>
-
-            </div>
-
-        </section>
-
-        <!-- =====================================================
-             BLOCO 04: SECAO DE FERRAMENTAS / SOLUCOES
-             ===================================================== -->
-        <section class="solutions">
-            <div class="section-title">
-                <h2>
-                    Ferramentas de Segurança
-                </h2>
-                <p>
-                    Recursos para análise,
-                    proteção e conscientização digital.
-                </p>
-            </div>
-
-            <div class="cards-grid">
-                <a href="paginas/dashboard/dashboard.html" class="card">
-                    <i class="fa-solid fa-chart-line"></i>
-                    <h3>Dashboard</h3>
-                    <p>
-                        Painel executivo de segurança.
-                    </p>
-                </a>
-
-                <a href="paginas/audit/audit.html" class="card">
-                    <i class="fa-solid fa-shield-halved"></i>
-                    <h3>Auditoria</h3>
-                    <p>
-                        Auditoria completa de segurança.
-                    </p>
-                </a>
-
-                <a href="paginas/reports/reports.html" class="card">
-                    <i class="fa-solid fa-file-lines"></i>
-                    <h3>Relatórios</h3>
-                    <p>
-                        Relatórios técnicos exportados.
-                    </p>
-                </a>
-
-                <a href="paginas/history/history.html" class="card">
-                    <i class="fa-solid fa-clock-rotate-left"></i>
-                    <h3>Histórico</h3>
-                    <p>
-                        Histórico de auditorias realizadas.
-                    </p>
-                </a>
-            </div>
-        </section>
-
-    </main>
-
-    <!-- =====================================================
-         BLOCO 05: FOOTER E SCRIPT PRINCIPAL
-         ===================================================== -->
-    <footer class="footer">
-        <div class="footer-logo">
-            <h3>CyberCheck</h3>
-            <p>
-                Tecnologia a favor de um
-                ambiente digital mais seguro.
-            </p>
-        </div>
-
-        <div class="footer-links">
-            <a href="paginas/about/about.html">Sobre</a>
-            <a href="#">Privacidade</a>
-            <a href="#">Termos</a>
-            <a href="#">Contato</a>
-        </div>
-    </footer>
-
-    <script src="script/app.js"></script>
-
-</body>
-
-</html>
+<body data-theme="dark">
+<header class="header"><div class="logo"><i class="fa-solid fa-shield-halved"></i><div><h2>CyberCheck <span>PRO</span></h2><small>Segurança Digital Inteligente</small></div></div>
+<nav class="menu" aria-label="Navegação principal"><a href="index.html" class="active">Início</a><a href="paginas/dashboard/dashboard.html">Dashboard</a><a href="paginas/audit/audit.html">Auditoria</a><a href="paginas/reports/reports.html">Relatórios</a><a href="paginas/history/history.html">Histórico</a><a href="paginas/about/about.html">Desenvolvedor</a></nav>
+<div class="header-actions"><button id="themeToggle" class="theme-toggle" type="button" aria-label="Alternar tema"><i id="themeIcon" class="fa-solid fa-moon"></i></button><a href="paginas/dashboard/dashboard.html" class="btn-login"><i class="fa-solid fa-user"></i> Entrar</a></div></header>
+<main><section class="hero"><div class="hero-container-modern">
+<div class="hero-left"><span class="hero-badge">🛡️ Cibersegurança descomplicada</span><h1>Sua <span class="blue">segurança digital</span> começa aqui.</h1>
+<p>Audite sites de verdade: HTTPS, certificado, DNS, cabeçalhos, cookies e reputação, com score, histórico e PDF premium.</p>
+<div class="hero-buttons"><a href="paginas/audit/audit.html" class="btn-primary"><i class="fa-solid fa-link"></i> Analisar um link</a><a href="paginas/dashboard/dashboard.html" class="btn-secondary"><i class="fa-solid fa-chart-line"></i> Ver dashboard</a></div>
+<div class="hero-features"><div class="feature-item"><i class="fa-solid fa-circle-check"></i> Gratuito</div><div class="feature-item"><i class="fa-solid fa-bolt"></i> Análise rápida</div><div class="feature-item"><i class="fa-solid fa-users"></i> Sem cadastro</div></div></div>
+<div class="hero-right"><div class="shield-container"><i class="fa-solid fa-shield-halved"></i></div></div></div>
+<div class="security-cards">
+<div class="security-card"><i class="fa-solid fa-link"></i><div><h3>Links seguros</h3><p>Identifique URLs suspeitas antes de acessar.</p></div></div>
+<div class="security-card"><i class="fa-solid fa-lock"></i><div><h3>HTTPS e certificado</h3><p>Validade, emissor e força da conexão.</p></div></div>
+<div class="security-card"><i class="fa-solid fa-triangle-exclamation"></i><div><h3>Riscos explicados</h3><p>Evidência, impacto e como corrigir.</p></div></div></div>
+<div class="creator-modern"><div class="creator-avatar"><img src="imagens/Danilo.jpg" alt="Danilo Rafael da Silva Costa" onerror="this.style.display='none';this.parentElement.classList.add('avatar-fallback');this.parentElement.textContent='DC';"></div>
+<div class="creator-content"><h3>Criado por Danilo Rafael da Silva Costa</h3><p>Segurança Cibernética na FIAP, Administração, MBA em Gestão de Projetos e Desenvolvimento de Software pela BYU-Pathway.</p></div>
+<a href="paginas/about/about.html" class="btn-creator">Conheça o criador</a></div></section>
+<section class="solutions"><div class="section-title"><h2>Ferramentas de segurança</h2><p>Recursos para análise, proteção e conscientização digital.</p></div>
+<div class="cards-grid">
+<a href="paginas/dashboard/dashboard.html" class="card"><i class="fa-solid fa-chart-line"></i><h3>Dashboard</h3><p>Painel executivo em tempo real.</p></a>
+<a href="paginas/audit/audit.html" class="card"><i class="fa-solid fa-shield-halved"></i><h3>Auditoria</h3><p>Auditoria completa de segurança.</p></a>
+<a href="paginas/reports/reports.html" class="card"><i class="fa-solid fa-file-lines"></i><h3>Relatórios</h3><p>Relatórios técnicos e PDF premium.</p></a>
+<a href="paginas/history/history.html" class="card"><i class="fa-solid fa-clock-rotate-left"></i><h3>Histórico</h3><p>Auditorias salvas no servidor.</p></a>
+</div></section><section class="solutions how"><div class="section-title"><h2>Como funciona</h2><p>Em três passos, sem inventar resultado.</p></div><div class="cards-grid">
+<div class="card"><i class="fa-solid fa-link"></i><h3>1. Informe a URL</h3><p>Audite somente sites seus ou autorizados.</p></div>
+<div class="card"><i class="fa-solid fa-magnifying-glass-chart"></i><h3>2. Análise real</h3><p>HTTPS, certificado, DNS, cabeçalhos, cookies e reputação.</p></div>
+<div class="card"><i class="fa-solid fa-file-pdf"></i><h3>3. Score e PDF</h3><p>Nota, evidências, prioridades e relatório premium.</p></div></div></section>
+<section class="solutions tech"><div class="section-title"><h2>Tecnologia por trás</h2><p>C# • ASP.NET Core • PostgreSQL • Docker • Render • Vercel • 41 testes</p></div></section>
+</main>
+<footer class="footer"><div class="footer-logo"><h3>CyberCheck PRO</h3><p>Tecnologia a favor de um ambiente digital mais seguro.</p></div>
+<div class="footer-links"><a href="paginas/about/about.html">Sobre</a><a href="paginas/audit/audit.html">Auditoria</a><a href="paginas/dashboard/dashboard.html">Dashboard</a></div></footer>
+<script>
+(function(){var key="cybershield_theme";function apply(t){t=t==="light"?"light":"dark";document.documentElement.dataset.theme=t;document.body.dataset.theme=t;document.getElementById("themeIcon").className=t==="light"?"fa-solid fa-sun":"fa-solid fa-moon";try{localStorage.setItem(key,t)}catch(e){}}
+var saved="dark";try{saved=localStorage.getItem(key)||"dark"}catch(e){}apply(saved);
+document.getElementById("themeToggle").addEventListener("click",function(){apply(document.body.dataset.theme==="light"?"dark":"light")});})();
+</script>
+</body></html>
